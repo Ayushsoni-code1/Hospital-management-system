@@ -19,8 +19,11 @@ import {
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { applyVisitUpdateToQueueData } from '../../hooks/useVisitQueueSocket';
 import { ApiError, apiFetch } from '../../lib/api';
+import type { DoctorSummary } from '../../types/auth';
 import type { DuplicateMatch, PatientRecord, PrescribedBy } from '../../types/patient';
+import type { VisitQueueResponse, VisitRecord } from '../../types/visit';
 
 const DRAFT_STORAGE_KEY = 'clinic_patient_reg_draft_v1';
 const MOBILE_REGEX = /^\+91\d{10}$/;
@@ -213,8 +216,16 @@ export function PatientRegistrationForm({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [medRows, setMedRows] = useState<MedicationDraftRow[]>(initialDraft.medRows);
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const doctorsQuery = useQuery({
+    queryKey: ['users', 'doctors'],
+    queryFn: () => apiFetch<{ doctors: DoctorSummary[] }>('/api/users/doctors'),
+  });
+  const doctors = doctorsQuery.data?.doctors ?? [];
+  const effectiveDoctorId = selectedDoctorId || doctors[0]?.id || '';
 
   const {
     register,
@@ -292,8 +303,12 @@ export function PatientRegistrationForm({
     activeSubmitDups ?? (canCheckDuplicates ? (dupQuery.data?.matches ?? []) : []);
 
   const createMutation = useMutation({
-    mutationFn: async (input: { values: RegistrationFormValues; confirmDuplicate: boolean }) => {
-      const { values, confirmDuplicate } = input;
+    mutationFn: async (input: {
+      values: RegistrationFormValues;
+      confirmDuplicate: boolean;
+      checkInAfterCreate: boolean;
+    }) => {
+      const { values, confirmDuplicate, checkInAfterCreate } = input;
       const allergies = (values.allergiesText ?? '')
         .split(',')
         .map((s) => s.trim())
@@ -382,9 +397,34 @@ export function PatientRegistrationForm({
         }
       }
 
-      return { patient: registeredPatient, photoWarning };
+      let checkedInVisit: VisitRecord | null = null;
+      let checkInWarning: string | null = null;
+      if (checkInAfterCreate && effectiveDoctorId) {
+        try {
+          const visitRes = await apiFetch<{ visit: VisitRecord }>('/api/visits', {
+            method: 'POST',
+            body: JSON.stringify({
+              patientId: registeredPatient.id,
+              doctorId: effectiveDoctorId,
+              type: 'new',
+              ...(values.initialChiefComplaint?.trim()
+                ? { chiefComplaint: values.initialChiefComplaint.trim() }
+                : {}),
+              status: 'Waiting',
+            }),
+          });
+          checkedInVisit = visitRes.visit;
+        } catch (visitErr) {
+          checkInWarning =
+            visitErr instanceof Error
+              ? visitErr.message
+              : 'Patient saved, but check-in failed; retry from profile';
+        }
+      }
+
+      return { patient: registeredPatient, photoWarning, checkedInVisit, checkInWarning };
     },
-    onSuccess: ({ patient, photoWarning }) => {
+    onSuccess: ({ patient, photoWarning, checkedInVisit, checkInWarning }) => {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
       setDraftRestored(false);
       setSubmitDupState(null);
@@ -396,9 +436,29 @@ export function PatientRegistrationForm({
       setMedRows([]);
       reset(EMPTY_DEFAULTS);
       void qc.invalidateQueries({ queryKey: ['patients'] });
-      toast.success(t('patients.form.registeredSuccess', { uhid: patient.uhid }));
+      if (checkedInVisit) {
+        const queries = qc.getQueriesData<VisitQueueResponse>({ queryKey: ['visits', 'queue'] });
+        for (const [queryKey] of queries) {
+          const filterDoc = typeof queryKey[2] === 'string' ? queryKey[2] : 'all';
+          qc.setQueryData<VisitQueueResponse>(queryKey, (old) =>
+            applyVisitUpdateToQueueData(old, checkedInVisit, filterDoc),
+          );
+        }
+        void qc.invalidateQueries({ queryKey: ['visits', 'queue'] });
+        toast.success(
+          t('patients.form.registeredAndCheckedIn', {
+            uhid: patient.uhid,
+            token: checkedInVisit.token ?? '',
+          }),
+        );
+      } else {
+        toast.success(t('patients.form.registeredSuccess', { uhid: patient.uhid }));
+      }
       if (photoWarning) {
         toast.error(photoWarning);
+      }
+      if (checkInWarning) {
+        toast.error(checkInWarning);
       }
       onRegistered(patient);
     },
@@ -455,9 +515,9 @@ export function PatientRegistrationForm({
     ]);
   };
 
-  const submitForm = (confirmDuplicate: boolean) =>
+  const submitForm = (confirmDuplicate: boolean, checkInAfterCreate = false) =>
     handleSubmit((values) => {
-      createMutation.mutate({ values, confirmDuplicate });
+      createMutation.mutate({ values, confirmDuplicate, checkInAfterCreate });
     });
 
   return (
@@ -799,23 +859,64 @@ export function PatientRegistrationForm({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {duplicateMatches.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="reg-checkin-doctor" className="text-xs text-slate-600">
+                {t('patients.form.checkInDoctor')}
+              </Label>
+              <select
+                id="reg-checkin-doctor"
+                value={effectiveDoctorId}
+                onChange={(e) => setSelectedDoctorId(e.target.value)}
+                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+              >
+                {doctors.length === 0 ? (
+                  <option value="">{t('visits.noDoctorsAvailable')}</option>
+                ) : (
+                  doctors.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {duplicateMatches.length > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={createMutation.isPending}
+                    onClick={submitForm(true, false)}
+                  >
+                    {t('patients.form.registerAsNew')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={createMutation.isPending || !effectiveDoctorId}
+                    onClick={submitForm(true, true)}
+                  >
+                    {t('patients.form.registerAndCheckInAsNew')}
+                  </Button>
+                </>
+              )}
               <Button
                 type="button"
-                variant="secondary"
-                disabled={createMutation.isPending}
-                onClick={submitForm(true)}
+                variant="outline"
+                disabled={createMutation.isPending || !effectiveDoctorId}
+                onClick={submitForm(false, true)}
               >
-                {t('patients.form.registerAsNew')}
+                {t('patients.form.saveAndCheckIn')}
               </Button>
-            )}
-            <Button type="button" variant="outline" disabled title={t('reception.phaseNotice')}>
-              {t('patients.form.saveAndCheckInPhase4')}
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? t('patients.form.submitting') : t('patients.form.submit')}
-            </Button>
+              <Button type="submit" disabled={createMutation.isPending}>
+                {createMutation.isPending
+                  ? t('patients.form.submitting')
+                  : t('patients.form.submit')}
+              </Button>
+            </div>
           </div>
         </form>
       </CardContent>

@@ -10,12 +10,6 @@ function planned(phase: number) {
   };
 }
 
-export const visitsRouter = Router();
-visitsRouter.use(requireAuth);
-visitsRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(4));
-visitsRouter.post('/', requireRoles('receptionist', 'doctor', 'admin'), planned(4));
-visitsRouter.patch('/:id/status', requireRoles('receptionist', 'doctor', 'admin'), planned(4));
-
 export const clinicalNotesRouter = Router();
 clinicalNotesRouter.use(requireAuth, requireRoles('doctor', 'admin'));
 clinicalNotesRouter.get('/visit/:visitId', planned(5));

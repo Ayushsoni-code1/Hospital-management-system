@@ -26,6 +26,7 @@ import type {
 import { PatientAttachmentsPanel } from '../patients/PatientAttachmentsPanel';
 import { PatientProfilePanel } from '../patients/PatientProfilePanel';
 import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
+import { ReceptionQueueBoard } from '../visits/ReceptionQueueBoard';
 
 type ReceptionTab = 'register' | 'profile' | 'files' | 'payments' | 'bill';
 
@@ -237,16 +238,10 @@ export function ReceptionPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="py-3">
-              <CardTitle className="text-sm">{t('reception.liveQueueTitle')}</CardTitle>
-            </CardHeader>
-            <CardContent className="py-3">
-              <Alert variant="info" className="text-xs">
-                {t('reception.liveQueuePhaseNotice')}
-              </Alert>
-            </CardContent>
-          </Card>
+          <ReceptionQueueBoard
+            selectedPatient={detailQuery.data?.patient ?? null}
+            onSelectPatient={(id) => selectPatient(id, 'profile')}
+          />
         </div>
 
         {/* Right pane: Patient Work Panel tabs */}
@@ -306,7 +301,7 @@ export function ReceptionPage() {
                 <Alert variant="error" role="alert">
                   {detailQuery.error.message}
                 </Alert>
-              ) : detailQuery.data ? (
+              ) : detailQuery.data?.patient ? (
                 <PatientProfilePanel
                   key={detailQuery.data.patient.id}
                   patient={detailQuery.data.patient}
@@ -326,7 +321,7 @@ export function ReceptionPage() {
                 <Alert variant="error" role="alert">
                   {detailQuery.error.message}
                 </Alert>
-              ) : detailQuery.data ? (
+              ) : detailQuery.data?.patient ? (
                 <PatientAttachmentsPanel
                   key={detailQuery.data.patient.id}
                   patientId={detailQuery.data.patient.id}

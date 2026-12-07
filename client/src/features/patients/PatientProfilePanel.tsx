@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertOctagon,
   Camera,
@@ -25,8 +25,10 @@ import {
 } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
+import { applyVisitUpdateToQueueData } from '../../hooks/useVisitQueueSocket';
 import { apiFetch } from '../../lib/api';
 import { formatDateIST, formatDateTimeIST, formatINR } from '../../lib/format';
+import type { DoctorSummary } from '../../types/auth';
 import type {
   OtherMedicationItem,
   OtherTreatmentItem,
@@ -35,6 +37,7 @@ import type {
   PatientSummary,
   PrescribedBy,
 } from '../../types/patient';
+import type { VisitQueueResponse, VisitRecord } from '../../types/visit';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -110,8 +113,57 @@ export function PatientProfilePanel({
     active: true,
   });
 
-  // Returning patient check-in preview state (Phase 4 wire-up)
-  const [visitType, setVisitType] = useState<'follow-up' | 'new'>('follow-up');
+  // Patient check-in state
+  const [visitType, setVisitType] = useState<'follow-up' | 'new'>(
+    summary.visitCount > 0 ? 'follow-up' : 'new',
+  );
+  const [checkInDoctorId, setCheckInDoctorId] = useState<string>(summary.lastDoctor?.id ?? '');
+  const [checkInComplaint, setCheckInComplaint] = useState('');
+
+  const doctorsQuery = useQuery({
+    queryKey: ['users', 'doctors'],
+    queryFn: () => apiFetch<{ doctors: DoctorSummary[] }>('/api/users/doctors'),
+  });
+  const doctors = doctorsQuery.data?.doctors ?? [];
+  const effectiveDoctorId =
+    (checkInDoctorId && doctors.some((d) => d.id === checkInDoctorId)
+      ? checkInDoctorId
+      : summary.lastDoctor?.id && doctors.some((d) => d.id === summary.lastDoctor?.id)
+        ? summary.lastDoctor.id
+        : doctors[0]?.id) ?? '';
+
+  const checkInMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ visit: VisitRecord }>('/api/visits', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: patient.id,
+          doctorId: effectiveDoctorId,
+          type: visitType,
+          ...(checkInComplaint.trim() ? { chiefComplaint: checkInComplaint.trim() } : {}),
+          status: 'Waiting',
+        }),
+      }),
+    onSuccess: (data) => {
+      setCheckInComplaint('');
+      const queries = qc.getQueriesData<VisitQueueResponse>({ queryKey: ['visits', 'queue'] });
+      for (const [queryKey] of queries) {
+        const filterDoc = typeof queryKey[2] === 'string' ? queryKey[2] : 'all';
+        qc.setQueryData<VisitQueueResponse>(queryKey, (old) =>
+          applyVisitUpdateToQueueData(old, data.visit, filterDoc),
+        );
+      }
+      void qc.invalidateQueries({ queryKey: ['visits', 'queue'] });
+      invalidateDetail();
+      toast.success(
+        t('visits.checkedInSuccess', {
+          name: patient.name,
+          token: data.visit.token ?? '',
+        }),
+      );
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   const invalidateDetail = () => {
     void qc.invalidateQueries({ queryKey: ['patients', 'detail', patient.id] });
@@ -620,7 +672,7 @@ export function PatientProfilePanel({
         </div>
       </div>
 
-      {/* Returning patient check-in quick card (Phase 4 preview) */}
+      {/* Patient check-in quick card */}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="flex items-center gap-3">
@@ -634,11 +686,27 @@ export function PatientProfilePanel({
                   ? t('patients.profile.checkInPreselectedDoctor', {
                       doctor: summary.lastDoctor.name,
                     })
-                  : t('reception.liveQueuePhaseNotice')}
+                  : t('patients.profile.checkInSelectDoctorHint')}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t('visits.selectDoctor')}
+              value={effectiveDoctorId}
+              onChange={(e) => setCheckInDoctorId(e.target.value)}
+              className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+            >
+              {doctors.length === 0 ? (
+                <option value="">{t('visits.noDoctorsAvailable')}</option>
+              ) : (
+                doctors.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name}
+                  </option>
+                ))
+              )}
+            </select>
             <select
               aria-label="Visit type"
               value={visitType}
@@ -648,8 +716,22 @@ export function PatientProfilePanel({
               <option value="follow-up">{t('patients.profile.checkInFollowUp')}</option>
               <option value="new">{t('patients.profile.checkInNewComplaint')}</option>
             </select>
-            <Button size="sm" variant="outline" disabled>
-              Check In (Phase 4)
+            <Input
+              aria-label={t('visits.complaintPlaceholder')}
+              placeholder={t('visits.complaintPlaceholder')}
+              value={checkInComplaint}
+              onChange={(e) => setCheckInComplaint(e.target.value)}
+              className="h-9 w-48 text-sm"
+            />
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!effectiveDoctorId || checkInMutation.isPending}
+              onClick={() => checkInMutation.mutate()}
+            >
+              {checkInMutation.isPending
+                ? t('patients.profile.checkingIn')
+                : t('patients.profile.checkInButton')}
             </Button>
           </div>
         </CardContent>

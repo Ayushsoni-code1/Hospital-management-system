@@ -3,7 +3,10 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { User } from './models/User.js';
+import { initSocketServer } from './realtime/socket.js';
+import { setSocketServer } from './realtime/socketBus.js';
 import { ensureDefaultClinicSettings, seedFoundations } from './services/seed.service.js';
+import { startMidnightRolloverScheduler } from './services/visit.service.js';
 import { logger } from './utils/logger.js';
 
 async function bootstrap() {
@@ -26,6 +29,8 @@ async function bootstrap() {
 
   const app = createApp();
   const server = http.createServer(app);
+  const io = initSocketServer(server);
+  const stopRolloverScheduler = startMidnightRolloverScheduler();
 
   server.listen(env.PORT, () => {
     logger.info('Clinic API server listening', {
@@ -37,6 +42,9 @@ async function bootstrap() {
 
   const shutdown = async () => {
     logger.info('Shutting down server');
+    stopRolloverScheduler();
+    setSocketServer(null);
+    void io.close();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

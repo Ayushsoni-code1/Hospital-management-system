@@ -76,6 +76,10 @@ async function attemptTokenRefresh(): Promise<boolean> {
   return refreshInFlight;
 }
 
+export async function refreshAuthSession(): Promise<boolean> {
+  return attemptTokenRefresh();
+}
+
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const NO_REFRESH_PATHS = new Set(['/api/auth/login', '/api/auth/refresh', '/api/auth/logout']);
 

@@ -19,12 +19,12 @@ import {
   servicesRouter,
   showcaseRouter,
   treatmentPlansRouter,
-  visitsRouter,
 } from './routes/domainStubs.routes.js';
 import { filesRouter } from './routes/files.routes.js';
 import { patientsRouter } from './routes/patients.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { usersRouter } from './routes/users.routes.js';
+import { visitsRouter } from './routes/visits.routes.js';
 import { ForbiddenError } from './utils/errors.js';
 
 export function createApp() {
