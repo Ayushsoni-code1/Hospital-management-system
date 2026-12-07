@@ -1,0 +1,177 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { env } from '../config/env.js';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors.js';
+
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+export type AllowedMime = 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+
+const MIME_EXTENSIONS: Record<AllowedMime, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'application/pdf': '.pdf',
+};
+
+const EXT_TO_MIME: Record<string, AllowedMime> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+};
+
+export interface VirusScanHook {
+  (buffer: Buffer, mime: AllowedMime): Promise<{ clean: boolean; reason?: string }>;
+}
+
+let virusScanner: VirusScanHook = async () => ({ clean: true });
+
+export function setVirusScanner(hook: VirusScanHook): void {
+  virusScanner = hook;
+}
+
+export function detectAllowedMime(buffer: Buffer): AllowedMime | null {
+  if (buffer.length < 4) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
+    return 'image/png';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (buffer.subarray(0, 4).toString('ascii') === '%PDF') {
+    return 'application/pdf';
+  }
+  return null;
+}
+
+function resolveSafePath(storageKey: string): string {
+  if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(storageKey)) {
+    throw new BadRequestError('Invalid storage key');
+  }
+  const baseDir = path.resolve(env.STORAGE_LOCAL_DIR);
+  const fullPath = path.resolve(baseDir, storageKey);
+  if (!fullPath.startsWith(baseDir + path.sep)) {
+    throw new ForbiddenError('Path traversal detected');
+  }
+  return fullPath;
+}
+
+export async function saveUploadedBuffer(
+  buffer: Buffer,
+  declaredMime?: string,
+): Promise<{ storageKey: string; mime: AllowedMime; size: number }> {
+  if (buffer.length === 0) {
+    throw new BadRequestError('Empty file upload is not allowed');
+  }
+  if (buffer.length > MAX_UPLOAD_BYTES) {
+    throw new BadRequestError('File exceeds 10 MB limit');
+  }
+
+  const detected = detectAllowedMime(buffer);
+  if (!detected) {
+    throw new BadRequestError('Unsupported file type; allowed: jpg, png, webp, pdf');
+  }
+  if (declaredMime && declaredMime !== detected) {
+    const normalized = declaredMime === 'image/jpg' ? 'image/jpeg' : declaredMime;
+    if (normalized !== detected) {
+      throw new BadRequestError('File content does not match declared MIME type');
+    }
+  }
+
+  const scan = await virusScanner(buffer, detected);
+  if (!scan.clean) {
+    throw new BadRequestError(scan.reason ?? 'File failed security scan');
+  }
+
+  const ext = MIME_EXTENSIONS[detected];
+  const storageKey = `${crypto.randomUUID()}${ext}`;
+  const fullPath = resolveSafePath(storageKey);
+
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, buffer);
+
+  return {
+    storageKey,
+    mime: detected,
+    size: buffer.length,
+  };
+}
+
+export function createSignedUrlToken(storageKey: string, ttlSeconds = 300): string {
+  resolveSafePath(storageKey);
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = Buffer.from(JSON.stringify({ key: storageKey, exp })).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', env.SIGNED_URL_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function createSignedReadUrl(storageKey: string, ttlSeconds = 300): string {
+  const token = createSignedUrlToken(storageKey, ttlSeconds);
+  return `/api/files/signed/${token}`;
+}
+
+export function verifySignedUrlToken(token: string): { key: string; exp: number } {
+  const parts = token.split('.');
+  if (parts.length !== 2) {
+    throw new ForbiddenError('Invalid signed URL token');
+  }
+  const [payload, sig] = parts as [string, string];
+  const expectedSig = crypto
+    .createHmac('sha256', env.SIGNED_URL_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    throw new ForbiddenError('Invalid signed URL signature');
+  }
+
+  let parsed: { key?: string; exp?: number };
+  try {
+    parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      key?: string;
+      exp?: number;
+    };
+  } catch {
+    throw new ForbiddenError('Malformed signed URL payload');
+  }
+
+  if (!parsed.key || typeof parsed.exp !== 'number') {
+    throw new ForbiddenError('Incomplete signed URL payload');
+  }
+
+  if (Math.floor(Date.now() / 1000) > parsed.exp) {
+    throw new ForbiddenError('Signed URL has expired');
+  }
+
+  resolveSafePath(parsed.key);
+  return { key: parsed.key, exp: parsed.exp };
+}
+
+export async function readStoredObject(
+  storageKey: string,
+): Promise<{ buffer: Buffer; mime: AllowedMime }> {
+  const fullPath = resolveSafePath(storageKey);
+  try {
+    const buffer = await fs.readFile(fullPath);
+    const ext = path.extname(storageKey).toLowerCase();
+    const mime = EXT_TO_MIME[ext] ?? 'application/pdf';
+    return { buffer, mime };
+  } catch {
+    throw new NotFoundError('File not found');
+  }
+}

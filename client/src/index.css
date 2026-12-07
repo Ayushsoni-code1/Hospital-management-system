@@ -1,0 +1,23 @@
+@import 'tailwindcss';
+
+@layer base {
+  :root {
+    --clinic-accent: #0f766e;
+  }
+
+  body {
+    font-family:
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

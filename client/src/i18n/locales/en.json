@@ -1,0 +1,107 @@
+{
+  "app": {
+    "defaultClinicName": "Arogya Outpatient Clinic",
+    "demoBanner": "DEMO DATA — Development environment only. Do not enter real patient records.",
+    "loading": "Loading...",
+    "signOut": "Sign out",
+    "signedOut": "You have been signed out.",
+    "idleLogout": "Signed out due to 30 minutes of inactivity.",
+    "collapseNav": "Collapse navigation",
+    "expandNav": "Expand navigation",
+    "globalSearchPlaceholder": "Search patient name, mobile, or ID (/)",
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedBody": "Your role does not permit viewing this workspace.",
+    "goHome": "Go to my workspace"
+  },
+  "roles": {
+    "receptionist": "Receptionist",
+    "doctor": "Doctor",
+    "admin": "Admin"
+  },
+  "nav": {
+    "reception": "Reception Desk",
+    "doctor": "Doctor Console",
+    "showcase": "Case Showcase",
+    "adminSettings": "Clinic Settings",
+    "adminUsers": "Staff & Users",
+    "adminAudit": "Audit Log"
+  },
+  "login": {
+    "title": "Staff Sign In",
+    "subtitle": "Outpatient Clinic Management System",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "staff@clinic.local",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "submit": "Sign in",
+    "submitting": "Signing in...",
+    "emailRequired": "Please enter a valid email address",
+    "passwordRequired": "Password is required",
+    "noPublicSignup": "Staff accounts are created by the clinic administrator."
+  },
+  "reception": {
+    "title": "Reception Desk",
+    "subtitle": "Front-desk workspace for patient registration, check-in, live queue tags, and billing.",
+    "phaseNotice": "Phase 2 Foundation active. Patient registration, queue tags, payments, and bills will appear here in Phases 3–7.",
+    "privacyNotice": "Private clinical notes and doctor showcase drafts are restricted by role policy."
+  },
+  "doctor": {
+    "title": "Doctor Consultation Console",
+    "subtitle": "Live patient list, consultation workspace, and full medical history.",
+    "phaseNotice": "Phase 2 Foundation active. Live patient queue, clinical notes, and prescriptions will appear here in Phase 5.",
+    "billingNotice": "Payment totals are view-only for doctors. Billing edits are restricted to reception and admin staff.",
+    "signatureTitle": "Invoice Signature Preference",
+    "signatureDescription": "Allow your uploaded signature to appear on finalized patient bills.",
+    "allowSignatureLabel": "Allow my signature on bills",
+    "saveSignaturePref": "Save preference",
+    "signatureSaved": "Signature preference updated."
+  },
+  "showcase": {
+    "title": "Doctor Case Showcase",
+    "subtitle": "Consented, anonymized before-and-after treatment stories.",
+    "phaseNotice": "Phase 2 Foundation active. Case editor, admin approval, and waiting-room slideshow will appear in Phase 8."
+  },
+  "admin": {
+    "settingsTitle": "Clinic Settings",
+    "settingsSubtitle": "Manage clinic letterhead, registration details, prefixes, and operational rules.",
+    "clinicName": "Clinic name",
+    "address": "Address",
+    "phone": "Phone",
+    "registrationNo": "Clinic registration number",
+    "gstin": "GSTIN (optional)",
+    "invoicePrefix": "Invoice prefix",
+    "receiptPrefix": "Receipt prefix",
+    "singleConsultation": "Limit each doctor to one patient In Consultation at a time",
+    "showcasePublic": "Enable public /showcase page",
+    "saveSettings": "Save clinic settings",
+    "settingsSaved": "Clinic settings updated.",
+    "usersTitle": "Staff & User Accounts",
+    "usersSubtitle": "Create accounts and manage role permissions. Accounts are soft-deleted only.",
+    "createUser": "Add staff member",
+    "fullName": "Full name",
+    "email": "Email",
+    "mobile": "Mobile (+91XXXXXXXXXX)",
+    "password": "Initial password",
+    "rolesLabel": "Assigned roles",
+    "speciality": "Speciality (for doctors)",
+    "doctorRegNo": "Doctor registration no.",
+    "createSubmit": "Create account",
+    "userCreated": "Staff account created.",
+    "userUpdated": "Staff account updated.",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "unlock": "Unlock",
+    "statusActive": "Active",
+    "statusInactive": "Inactive",
+    "auditTitle": "Security & Compliance Audit Log",
+    "auditSubtitle": "Append-only record of authentication, staff changes, clinic settings, and medical record access.",
+    "auditColumns": {
+      "when": "Time (IST)",
+      "actor": "Staff",
+      "action": "Action",
+      "entity": "Entity",
+      "ip": "IP"
+    },
+    "auditEmpty": "No audit entries found."
+  }
+}

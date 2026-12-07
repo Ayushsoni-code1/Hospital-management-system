@@ -1,0 +1,329 @@
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { canReadShowcaseDraft } from '../src/config/roles.js';
+import { ClinicSettings } from '../src/models/ClinicSettings.js';
+import { User } from '../src/models/User.js';
+import { hashPassword } from '../src/services/auth.service.js';
+import { projectClinicalNoteForViewer } from '../src/services/clinicalNoteProjection.js';
+import { getCsrfToken, loginAs, seedTestUsers, TEST_PASSWORDS } from './helpers/http.js';
+
+describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Groups', () => {
+  it('enforces role permissions across every route group for unauthenticated, receptionist, doctor, admin, and admin+doctor', async () => {
+    await seedTestUsers();
+    const adminDoctor = await User.create({
+      name: 'Dr. Meera Iyer',
+      email: 'admin.doc@clinic.local',
+      mobile: '+919800000055',
+      passwordHash: await hashPassword('AdminDocPass!2026'),
+      roles: ['admin', 'doctor'],
+      doctorProfile: {
+        speciality: 'Dermatology',
+        registrationNo: 'KMC-55110',
+        allowSignatureOnBills: true,
+      },
+      isActive: true,
+    });
+
+    const app = createApp();
+    const unauthCsrf = await getCsrfToken(request.agent(app));
+
+    const receptionist = await loginAs(app, 'reception@clinic.local', TEST_PASSWORDS.receptionist);
+    const doctor = await loginAs(app, 'doctor@clinic.local', TEST_PASSWORDS.doctor);
+    const admin = await loginAs(app, 'admin@clinic.local', TEST_PASSWORDS.admin);
+    const ownerDoc = await loginAs(app, adminDoctor.email, 'AdminDocPass!2026');
+
+    const sampleId = new mongoose.Types.ObjectId().toString();
+
+    type Method = 'get' | 'post' | 'patch' | 'delete';
+    interface RouteCase {
+      method: Method;
+      path: string;
+      body?: Record<string, unknown>;
+      expected: {
+        unauth: number;
+        receptionist: number;
+        doctor: number;
+        admin: number;
+        adminDoctor: number;
+      };
+    }
+
+    const cases: RouteCase[] = [
+      // Settings
+      {
+        method: 'get',
+        path: '/api/settings',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'patch',
+        path: '/api/settings',
+        body: { name: 'Updated Clinic Name' },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/settings/logo',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      // Users
+      {
+        method: 'get',
+        path: '/api/users/doctors',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/users',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'patch',
+        path: '/api/users/me/signature',
+        body: { allowSignatureOnBills: true },
+        expected: { unauth: 401, receptionist: 403, doctor: 200, admin: 403, adminDoctor: 200 },
+      },
+      {
+        method: 'delete',
+        path: `/api/users/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      // Audit logs
+      {
+        method: 'get',
+        path: '/api/audit-logs',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      // Patients
+      {
+        method: 'get',
+        path: '/api/patients',
+        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'delete',
+        path: `/api/patients/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      // Visits
+      {
+        method: 'post',
+        path: '/api/visits',
+        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      // Clinical notes (X1: receptionist NEVER reads private doctor notes; only doctor writes)
+      {
+        method: 'get',
+        path: `/api/clinical-notes/visit/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/clinical-notes',
+        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 403, adminDoctor: 501 },
+      },
+      // Attachments & Treatment Plans
+      {
+        method: 'delete',
+        path: `/api/attachments/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/treatment-plans',
+        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      // Services (price list)
+      {
+        method: 'get',
+        path: '/api/services',
+        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/services',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      // Invoices, Payments, Installments (X1: doctor read-only; cannot edit payments/bills)
+      {
+        method: 'get',
+        path: '/api/invoices',
+        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/invoices',
+        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: `/api/invoices/${sampleId}/finalize`,
+        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'get',
+        path: '/api/payments',
+        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/payments',
+        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: `/api/payments/${sampleId}/reverse`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/installments',
+        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      // Showcase (X1: receptionist NEVER reads showcase drafts; only admin approves/withdraws)
+      {
+        method: 'get',
+        path: '/api/showcase/drafts',
+        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: '/api/showcase',
+        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/approve`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/withdraw-consent`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+      // Reports (admin only)
+      {
+        method: 'get',
+        path: '/api/reports/daily-collection',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+      },
+    ];
+
+    const sendAs = async (
+      session: { agent: ReturnType<typeof request.agent>; csrfToken: string } | null,
+      tc: RouteCase,
+    ) => {
+      const req = session ? session.agent[tc.method](tc.path) : request(app)[tc.method](tc.path);
+      if (tc.method !== 'get') {
+        const csrf = session ? session.csrfToken : unauthCsrf;
+        if (!session) {
+          req.set('Cookie', `clinic_csrf_token=${csrf}`);
+        }
+        req.set('X-CSRF-Token', csrf);
+      }
+      if (tc.body) {
+        req.send(tc.body);
+      }
+      return req;
+    };
+
+    for (const tc of cases) {
+      const unauthRes = await sendAs(null, tc);
+      expect(unauthRes.status, `unauth ${tc.method.toUpperCase()} ${tc.path}`).toBe(
+        tc.expected.unauth,
+      );
+
+      const recRes = await sendAs(receptionist, tc);
+      expect(recRes.status, `receptionist ${tc.method.toUpperCase()} ${tc.path}`).toBe(
+        tc.expected.receptionist,
+      );
+
+      const docRes = await sendAs(doctor, tc);
+      expect(docRes.status, `doctor ${tc.method.toUpperCase()} ${tc.path}`).toBe(
+        tc.expected.doctor,
+      );
+
+      const admRes = await sendAs(admin, tc);
+      expect(admRes.status, `admin ${tc.method.toUpperCase()} ${tc.path}`).toBe(tc.expected.admin);
+
+      const admDocRes = await sendAs(ownerDoc, tc);
+      expect(admDocRes.status, `admin+doctor ${tc.method.toUpperCase()} ${tc.path}`).toBe(
+        tc.expected.adminDoctor,
+      );
+    }
+
+    // Public showcase is off by default (404), kiosk requires token (401)
+    await request(app).get('/api/showcase/public').expect(404);
+    await request(app).get('/api/showcase/kiosk').expect(401);
+  });
+
+  it('strictly hides ClinicalNote.privateNote from non-doctor Admins, Receptionists, and other Doctors', () => {
+    const note = {
+      id: 'note-1',
+      visitId: 'visit-1',
+      patientId: 'pat-1',
+      doctorId: 'doc-a',
+      diagnosis: 'Allergic rhinitis',
+      treatmentDone: 'Nebulization',
+      sharedNotes: 'Avoid dust exposure',
+      privateNote: 'Patient seemed anxious about steroids',
+    };
+
+    // Receptionist gets null (never sees clinical notes)
+    expect(projectClinicalNoteForViewer(note, { id: 'rec-1', roles: ['receptionist'] })).toBeNull();
+
+    // Non-doctor Admin sees shared fields ONLY — privateNote strictly omitted
+    const adminView = projectClinicalNoteForViewer(note, { id: 'adm-1', roles: ['admin'] });
+    expect(adminView).not.toBeNull();
+    expect(adminView?.diagnosis).toBe('Allergic rhinitis');
+    expect(adminView).not.toHaveProperty('privateNote');
+
+    // Another doctor cannot read doc-a's privateNote
+    const otherDocView = projectClinicalNoteForViewer(note, { id: 'doc-b', roles: ['doctor'] });
+    expect(otherDocView).not.toHaveProperty('privateNote');
+
+    // Authoring doctor reads privateNote
+    const authorView = projectClinicalNoteForViewer(note, { id: 'doc-a', roles: ['doctor'] });
+    expect(authorView).toHaveProperty('privateNote', 'Patient seemed anxious about steroids');
+
+    // Multi-role admin+doctor has the 'doctor' role and sees privateNote
+    const adminDoctorView = projectClinicalNoteForViewer(note, {
+      id: 'adm-doc-1',
+      roles: ['admin', 'doctor'],
+    });
+    expect(adminDoctorView).toHaveProperty('privateNote', 'Patient seemed anxious about steroids');
+  });
+
+  it('enforces showcase draft ownership per doctor and admin approval', () => {
+    expect(canReadShowcaseDraft({ id: 'rec-1', roles: ['receptionist'] }, 'doc-a')).toBe(false);
+    expect(canReadShowcaseDraft({ id: 'doc-b', roles: ['doctor'] }, 'doc-a')).toBe(false);
+    expect(canReadShowcaseDraft({ id: 'doc-a', roles: ['doctor'] }, 'doc-a')).toBe(true);
+    expect(canReadShowcaseDraft({ id: 'adm-1', roles: ['admin'] }, 'doc-a')).toBe(true);
+  });
+
+  it('blocks hard deletes on models and performs soft delete via admin DELETE /api/users/:id', async () => {
+    await seedTestUsers();
+    const app = createApp();
+    const adminSession = await loginAs(app, 'admin@clinic.local', TEST_PASSWORDS.admin);
+    const doctorUser = await User.findOne({ email: 'doctor@clinic.local' });
+
+    // Direct hard delete on Mongoose model is blocked
+    await expect(User.deleteOne({ _id: doctorUser!._id })).rejects.toThrow(/Hard delete/);
+    await expect(ClinicSettings.deleteMany({})).rejects.toThrow(/Hard delete/);
+
+    // Admin DELETE /api/users/:id soft-deletes instead of removing
+    await adminSession.agent
+      .delete(`/api/users/${doctorUser!.id}`)
+      .set('X-CSRF-Token', adminSession.csrfToken)
+      .expect(200);
+
+    expect(await User.findById(doctorUser!.id)).toBeNull();
+    const softDeleted = await User.findById(doctorUser!.id).setOptions({ includeDeleted: true });
+    expect(softDeleted).not.toBeNull();
+    expect(softDeleted?.isDeleted).toBe(true);
+    expect(softDeleted?.isActive).toBe(false);
+    expect(String(softDeleted?.deletedBy)).toBe(adminSession.user.id);
+  });
+});
