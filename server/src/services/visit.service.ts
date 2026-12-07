@@ -5,7 +5,13 @@ import { ClinicSettings } from '../models/ClinicSettings.js';
 import { Counter, nextSequence } from '../models/Counter.js';
 import { Patient, type PatientDocument } from '../models/Patient.js';
 import { User, type UserDocument } from '../models/User.js';
-import { Visit, type VisitDocument, type VisitStatus, type VisitType } from '../models/Visit.js';
+import {
+  Visit,
+  type VisitDocument,
+  type VisitStatus,
+  type VisitType,
+  type VisitVitals,
+} from '../models/Visit.js';
 import { emitClinicSnapshotRefresh, emitVisitUpdated } from '../realtime/socketBus.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
@@ -45,6 +51,7 @@ export interface SerializedVisit {
   waitingSince: string | null;
   needsReview: boolean;
   reviewReason: string;
+  vitals: VisitVitals | null;
   createdAt: string;
   updatedAt: string;
   patient: {
@@ -208,6 +215,21 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
       waitingSince: visit.waitingSince ? visit.waitingSince.toISOString() : null,
       needsReview: Boolean(visit.needsReview),
       reviewReason: visit.reviewReason ?? '',
+      vitals: visit.vitals
+        ? {
+            ...(visit.vitals.tempC !== undefined ? { tempC: visit.vitals.tempC } : {}),
+            ...(visit.vitals.bpSystolic !== undefined
+              ? { bpSystolic: visit.vitals.bpSystolic }
+              : {}),
+            ...(visit.vitals.bpDiastolic !== undefined
+              ? { bpDiastolic: visit.vitals.bpDiastolic }
+              : {}),
+            ...(visit.vitals.pulseBpm !== undefined ? { pulseBpm: visit.vitals.pulseBpm } : {}),
+            ...(visit.vitals.spo2Pct !== undefined ? { spo2Pct: visit.vitals.spo2Pct } : {}),
+            ...(visit.vitals.weightKg !== undefined ? { weightKg: visit.vitals.weightKg } : {}),
+            ...(visit.vitals.heightCm !== undefined ? { heightCm: visit.vitals.heightCm } : {}),
+          }
+        : null,
       createdAt: visit.createdAt.toISOString(),
       updatedAt: visit.updatedAt.toISOString(),
       patient: {
@@ -475,6 +497,81 @@ export async function transitionVisitStatus(
   });
 
   const [serialized] = await serializeVisits([updatedVisit]);
+  emitVisitUpdated(serialized!);
+  return serialized!;
+}
+
+export async function updateVisitVitals(
+  visitId: string,
+  input: {
+    tempC?: number | null;
+    bpSystolic?: number | null;
+    bpDiastolic?: number | null;
+    pulseBpm?: number | null;
+    spo2Pct?: number | null;
+    weightKg?: number | null;
+    heightCm?: number | null;
+  },
+  actor: AuthPrincipal,
+  auditMeta: { ip: string; userAgent?: string },
+): Promise<SerializedVisit> {
+  const visit = await Visit.findById(visitId);
+  if (!visit) {
+    throw new NotFoundError('Visit not found');
+  }
+
+  const isDeskOrAdmin = actor.roles.includes('receptionist') || actor.roles.includes('admin');
+  if (!isDeskOrAdmin && String(visit.doctorId) !== actor.id) {
+    throw new ForbiddenError('Doctors can only update vitals for visits assigned to themselves');
+  }
+
+  const current: Record<string, number | undefined> = {
+    ...(visit.vitals?.tempC !== undefined ? { tempC: visit.vitals.tempC } : {}),
+    ...(visit.vitals?.bpSystolic !== undefined ? { bpSystolic: visit.vitals.bpSystolic } : {}),
+    ...(visit.vitals?.bpDiastolic !== undefined ? { bpDiastolic: visit.vitals.bpDiastolic } : {}),
+    ...(visit.vitals?.pulseBpm !== undefined ? { pulseBpm: visit.vitals.pulseBpm } : {}),
+    ...(visit.vitals?.spo2Pct !== undefined ? { spo2Pct: visit.vitals.spo2Pct } : {}),
+    ...(visit.vitals?.weightKg !== undefined ? { weightKg: visit.vitals.weightKg } : {}),
+    ...(visit.vitals?.heightCm !== undefined ? { heightCm: visit.vitals.heightCm } : {}),
+  };
+
+  const keys = [
+    'tempC',
+    'bpSystolic',
+    'bpDiastolic',
+    'pulseBpm',
+    'spo2Pct',
+    'weightKg',
+    'heightCm',
+  ] as const;
+
+  const updatedKeys: string[] = [];
+  for (const key of keys) {
+    const val = input[key];
+    if (val === undefined) continue;
+    if (val === null) {
+      delete current[key];
+    } else {
+      current[key] = val;
+    }
+    updatedKeys.push(key);
+  }
+
+  visit.vitals = Object.keys(current).length > 0 ? (current as VisitVitals) : undefined;
+  await visit.save();
+
+  await recordAudit({
+    actorId: actor.id,
+    actorRoles: actor.roles,
+    action: 'visit.vitals_update',
+    entity: 'Visit',
+    entityId: visit.id,
+    diff: { updatedKeys },
+    ip: auditMeta.ip,
+    userAgent: auditMeta.userAgent,
+  });
+
+  const [serialized] = await serializeVisits([visit]);
   emitVisitUpdated(serialized!);
   return serialized!;
 }

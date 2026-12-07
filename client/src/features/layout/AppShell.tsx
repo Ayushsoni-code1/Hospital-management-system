@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (location.pathname === '/reception') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      const tag = target?.tagName.toLowerCase();
+      const tag = target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }

@@ -31,6 +31,16 @@ export interface VisitStatusHistoryItem {
   reason: string;
 }
 
+export interface VisitVitals {
+  tempC?: number;
+  bpSystolic?: number;
+  bpDiastolic?: number;
+  pulseBpm?: number;
+  spo2Pct?: number;
+  weightKg?: number;
+  heightCm?: number;
+}
+
 export interface VisitRecord {
   id: string;
   patientId: string;
@@ -49,6 +59,7 @@ export interface VisitRecord {
   waitingSince: string | null;
   needsReview: boolean;
   reviewReason: string;
+  vitals?: VisitVitals | null;
   createdAt: string;
   updatedAt: string;
   patient: {

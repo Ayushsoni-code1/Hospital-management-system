@@ -250,15 +250,113 @@
   "doctor": {
     "title": "Doctor Consultation Console",
     "subtitle": "Live patient list, consultation workspace, and full medical history.",
-    "phaseNotice": "Phase 4 live queue active. Consultation actions (Send inside, Complete), detail slide-over, and clinical notes arrive in Phase 5.",
     "liveQueueHeading": "Live Patient Queue",
-    "liveQueueSubheading": "Updates automatically within 1 second when front desk changes patient tags.",
+    "liveQueueSubheading": "Real-time 4-group queue. Keyboard: ↑/↓ select, Enter send inside, H hold.",
     "billingNotice": "Payment totals are view-only for doctors. Billing edits are restricted to reception and admin staff.",
     "signatureTitle": "Invoice Signature Preference",
     "signatureDescription": "Allow your uploaded signature to appear on finalized patient bills.",
     "allowSignatureLabel": "Allow my signature on bills",
     "saveSignaturePref": "Save preference",
-    "signatureSaved": "Signature preference updated."
+    "signatureSaved": "Signature preference updated.",
+    "myPatients": "My patients",
+    "allDoctors": "All doctors",
+    "chimeOn": "Chime on",
+    "chimeMuted": "Chime muted",
+    "arrivalToast": "{{name}} arrived at the clinic",
+    "duesPendingFlag": "Dues pending",
+    "nowSeeingTitle": "Now seeing",
+    "nowSeeingEmpty": "No patient currently in consultation.",
+    "openRecord": "Open record",
+    "groups": {
+      "inConsultation": "In consultation",
+      "atClinic": "At the clinic (Arrived & Waiting)",
+      "onHold": "On Hold",
+      "arriving": "Arriving (Expected)"
+    },
+    "actions": {
+      "sendInside": "Send inside",
+      "hold": "Hold",
+      "release": "Release",
+      "complete": "Complete"
+    },
+    "completeDialog": {
+      "title": "Complete Consultation",
+      "subtitle": "Record a short diagnosis and optional follow-up date before closing this visit.",
+      "diagnosisLabel": "Short diagnosis",
+      "diagnosisPlaceholder": "e.g. Viral fever, Acute bronchitis",
+      "followUpLabel": "Follow-up date (optional)",
+      "cancel": "Cancel",
+      "confirm": "Mark Completed"
+    },
+    "slideOver": {
+      "close": "Close patient record",
+      "tabs": {
+        "overview": "Overview",
+        "history": "History",
+        "medications": "Medications & Treatments",
+        "files": "Files",
+        "payments": "Payments",
+        "today": "Today"
+      },
+      "overview": {
+        "demographics": "Patient & Contact Details",
+        "vitalsTitle": "Today's Vitals",
+        "noVitals": "No vitals recorded for this visit yet.",
+        "editVitals": "Edit in Today tab",
+        "activePlansTitle": "Active Treatment Plans"
+      },
+      "history": {
+        "empty": "No consultation history recorded yet.",
+        "sharedNotes": "Clinical notes",
+        "privateNote": "Your private note (doctor-only)",
+        "followUp": "Follow-up: {{date}}",
+        "prescription": "Prescription"
+      },
+      "medications": {
+        "otherTitle": "Current & Elsewhere Medications / Treatments",
+        "pastPrescriptionsTitle": "Prescribed in Past Clinic Visits",
+        "noPastPrescriptions": "No past clinic prescriptions recorded."
+      },
+      "payments": {
+        "readOnlyNotice": "Read-only view for doctors. Payments, invoices, and installments are managed at reception.",
+        "totalBilled": "Total billed",
+        "totalPaid": "Total paid",
+        "balanceDue": "Balance due",
+        "installmentsTitle": "Installments & Payment Schedule",
+        "installmentsPhaseNotice": "Detailed installment schedules and itemized receipts activate in Phase 6.",
+        "treatmentPlansTitle": "Treatment Plans",
+        "addPlan": "Add treatment plan",
+        "planTitle": "Plan title",
+        "planEstimate": "Estimated total (₹)",
+        "planDescription": "Notes / scope (optional)",
+        "savePlan": "Save plan",
+        "planSaved": "Treatment plan saved."
+      },
+      "today": {
+        "vitalsHeading": "Vitals",
+        "saveVitals": "Save vitals",
+        "vitalsSaved": "Vitals updated.",
+        "noteHeading": "Consultation Note & Prescription",
+        "readOnlyAdminNotice": "Non-doctor admins can view shared clinical fields only. Only doctors can author or edit consultation notes.",
+        "diagnosis": "Diagnosis",
+        "treatmentDone": "Procedure / treatment done",
+        "sharedNotes": "Clinical notes",
+        "followUpDate": "Follow-up date",
+        "privateNote": "Private note (doctor-only)",
+        "privateNoteHint": "Only visible to you (and multi-role admin+doctor). Never shown to reception or non-doctor admins.",
+        "prescriptionHeading": "Prescription",
+        "addMedicine": "Add medicine",
+        "drug": "Drug / formulation",
+        "dose": "Dose",
+        "frequency": "Frequency",
+        "duration": "Duration",
+        "instructions": "Instructions",
+        "saveNote": "Save consultation note",
+        "savingNote": "Saving...",
+        "noteSaved": "Consultation note saved.",
+        "attachmentsHeading": "Visit Attachments"
+      }
+    }
   },
   "showcase": {
     "title": "Doctor Case Showcase",

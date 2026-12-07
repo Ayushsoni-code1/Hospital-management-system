@@ -1,8 +1,11 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { Attachment, type AttachmentDocument } from '../models/Attachment.js';
+import { ClinicalNote } from '../models/ClinicalNote.js';
 import { nextSequence } from '../models/Counter.js';
 import { Patient, type PatientDocument } from '../models/Patient.js';
+import { TreatmentPlan } from '../models/TreatmentPlan.js';
 import { User } from '../models/User.js';
+import { Visit } from '../models/Visit.js';
 import { getISTDateKey } from '../utils/time.js';
 import { createSignedReadUrl } from './storage.service.js';
 
@@ -87,6 +90,8 @@ export interface PatientSummary {
     status: string;
     doctorName: string;
   }>;
+  totalBilledPaise: number;
+  totalPaidPaise: number;
   outstandingBalancePaise: number;
   historyTimeline: Array<{
     visitId: string;
@@ -651,6 +656,8 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
     visitCount: 0,
     lastDoctor: null,
     activeTreatmentPlans: [],
+    totalBilledPaise: 0,
+    totalPaidPaise: 0,
     outstandingBalancePaise: 0,
     historyTimeline: [],
   };
@@ -661,57 +668,23 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
 
   const db = mongoose.connection.db;
   const [visits, notes, plans, invoices, payments] = await Promise.all([
-    db
-      .collection<RawVisitDoc>('visits')
-      .find({
-        patientId,
-        isDeleted: { $ne: true },
-        status: { $nin: ['Cancelled', 'No-show'] },
-      })
+    Visit.find({
+      patientId,
+      status: { $nin: ['Cancelled', 'No-show'] },
+    })
       .sort({ checkInAt: -1, createdAt: -1 })
-      .project<RawVisitDoc>({
-        _id: 1,
-        patientId: 1,
-        doctorId: 1,
-        date: 1,
-        type: 1,
-        chiefComplaint: 1,
-        checkInAt: 1,
-        createdAt: 1,
-      })
-      .toArray(),
-    db
-      .collection<RawClinicalNoteDoc>('clinicalnotes')
-      .find({
-        patientId,
-        isDeleted: { $ne: true },
-      })
+      .select('patientId doctorId date type chiefComplaint checkInAt createdAt')
+      .lean<RawVisitDoc[]>(),
+    ClinicalNote.find({ patientId })
       // Strictly project summary-only clinical fields; NEVER fetch privateNote or sharedNotes here
-      .project<RawClinicalNoteDoc>({
-        _id: 1,
-        visitId: 1,
-        patientId: 1,
-        doctorId: 1,
-        diagnosis: 1,
-        treatmentDone: 1,
-        prescription: 1,
-      })
-      .toArray(),
-    db
-      .collection<RawTreatmentPlanDoc>('treatmentplans')
-      .find({
-        patientId,
-        isDeleted: { $ne: true },
-        status: { $in: ['active', 'in_progress', 'planned'] },
-      })
-      .project<RawTreatmentPlanDoc>({
-        _id: 1,
-        doctorId: 1,
-        title: 1,
-        estimatedTotalPaise: 1,
-        status: 1,
-      })
-      .toArray(),
+      .select('visitId patientId doctorId diagnosis treatmentDone prescription')
+      .lean<RawClinicalNoteDoc[]>(),
+    TreatmentPlan.find({
+      patientId,
+      status: { $in: ['active', 'in_progress', 'planned'] },
+    })
+      .select('doctorId title estimatedTotalPaise status')
+      .lean<RawTreatmentPlanDoc[]>(),
     db
       .collection<RawInvoiceDoc>('invoices')
       .find({
@@ -809,6 +782,8 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
     visitCount,
     lastDoctor,
     activeTreatmentPlans,
+    totalBilledPaise: billedPaise,
+    totalPaidPaise: paidPaise,
     outstandingBalancePaise,
     historyTimeline,
   };

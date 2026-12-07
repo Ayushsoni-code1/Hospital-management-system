@@ -8,7 +8,12 @@ import { markSoftDeleted } from '../models/plugins/softDelete.js';
 import { VISIT_STATUSES, VISIT_TYPES, Visit } from '../models/Visit.js';
 import { emitClinicSnapshotRefresh } from '../realtime/socketBus.js';
 import { recordAudit } from '../services/audit.service.js';
-import { createVisit, listVisits, transitionVisitStatus } from '../services/visit.service.js';
+import {
+  createVisit,
+  listVisits,
+  transitionVisitStatus,
+  updateVisitVitals,
+} from '../services/visit.service.js';
 import { NotFoundError } from '../utils/errors.js';
 
 const objectIdString = (label: string) =>
@@ -51,6 +56,27 @@ const updateVisitStatusBodySchema = z
   })
   .strict();
 
+const clearableNumber = (min: number, max: number) =>
+  z.preprocess(
+    (v) => (v === '' ? null : v),
+    z.union([z.number().min(min).max(max), z.null()]).optional(),
+  );
+
+const updateVisitVitalsBodySchema = z
+  .object({
+    tempC: clearableNumber(25, 45),
+    bpSystolic: clearableNumber(40, 300),
+    bpDiastolic: clearableNumber(20, 200),
+    pulseBpm: clearableNumber(20, 250),
+    spo2Pct: clearableNumber(30, 100),
+    weightKg: clearableNumber(0.5, 400),
+    heightCm: clearableNumber(20, 260),
+  })
+  .strict()
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'At least one vital measurement must be provided',
+  });
+
 export const visitsRouter = Router();
 
 visitsRouter.use(requireAuth);
@@ -89,6 +115,22 @@ visitsRouter.patch(
     const { id } = res.locals.params as z.infer<typeof visitIdParamsSchema>;
     const body = req.body as z.infer<typeof updateVisitStatusBodySchema>;
     const visit = await transitionVisitStatus(id, body, req.auth!, {
+      ip: req.ip ?? 'unknown',
+      userAgent: req.get('user-agent'),
+    });
+    res.json({ visit });
+  },
+);
+
+visitsRouter.patch(
+  '/:id/vitals',
+  requireRoles('receptionist', 'doctor', 'admin'),
+  validateParams(visitIdParamsSchema),
+  validateBody(updateVisitVitalsBodySchema),
+  async (req, res) => {
+    const { id } = res.locals.params as z.infer<typeof visitIdParamsSchema>;
+    const body = req.body as z.infer<typeof updateVisitVitalsBodySchema>;
+    const visit = await updateVisitVitals(id, body, req.auth!, {
       ip: req.ip ?? 'unknown',
       userAgent: req.get('user-agent'),
     });

@@ -70,6 +70,8 @@ export interface PatientSearchItem extends PatientRecord {
   statusBadge: PatientBadge;
   lastVisitDate: string | null;
   lastDoctorName: string | null;
+  totalBilledPaise?: number;
+  totalPaidPaise?: number;
   outstandingBalancePaise: number;
 }
 
@@ -90,6 +92,8 @@ export interface PatientSummary {
     status: string;
     doctorName: string;
   }>;
+  totalBilledPaise?: number;
+  totalPaidPaise?: number;
   outstandingBalancePaise: number;
   historyTimeline: Array<{
     visitId: string;

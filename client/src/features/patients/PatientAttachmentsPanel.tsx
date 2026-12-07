@@ -35,9 +35,11 @@ function formatBytes(bytes: number): string {
 
 export function PatientAttachmentsPanel({
   patientId,
+  visitId,
   attachments,
 }: {
   patientId: string;
+  visitId?: string;
   attachments: AttachmentItem[];
 }) {
   const { t } = useTranslation();
@@ -79,6 +81,9 @@ export function PatientAttachmentsPanel({
       }
       const formData = new FormData();
       formData.append('patientId', patientId);
+      if (visitId) {
+        formData.append('visitId', visitId);
+      }
       formData.append('kind', kind);
       if (title.trim()) {
         formData.append('title', title.trim());

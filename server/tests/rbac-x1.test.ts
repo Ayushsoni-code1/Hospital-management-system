@@ -159,22 +159,39 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
+        method: 'patch',
+        path: `/api/visits/${sampleId}/vitals`,
+        body: { tempC: 37.0 },
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
         method: 'delete',
         path: `/api/visits/${sampleId}`,
         expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
-      // Clinical notes (X1: receptionist NEVER reads private doctor notes; only doctor writes)
+      // Clinical notes (Phase 5 active; X1: receptionist NEVER reads/writes; non-doctor admin cannot write)
       {
         method: 'get',
         path: `/api/clinical-notes/visit/${sampleId}`,
-        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'get',
+        path: `/api/clinical-notes/patient/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: '/api/clinical-notes',
-        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 403, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 403, adminDoctor: 400 },
       },
-      // Attachments (Phase 3 active) & Treatment Plans
+      {
+        method: 'patch',
+        path: `/api/clinical-notes/${sampleId}`,
+        body: { diagnosis: 'Fever' },
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 403, adminDoctor: 404 },
+      },
+      // Attachments (Phase 3 active) & Treatment Plans (Phase 5 active)
       {
         method: 'get',
         path: `/api/attachments/patient/${sampleId}`,
@@ -191,9 +208,20 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
+        method: 'get',
+        path: `/api/treatment-plans/patient/${sampleId}`,
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
         method: 'post',
         path: '/api/treatment-plans',
-        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'patch',
+        path: `/api/treatment-plans/${sampleId}`,
+        body: { status: 'completed' },
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       // Services (price list)
       {

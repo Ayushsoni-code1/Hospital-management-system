@@ -49,3 +49,92 @@ export function projectClinicalNoteForViewer(
 
   return base;
 }
+
+export interface SerializedClinicalNote {
+  id: string;
+  visitId: string;
+  patientId: string;
+  doctorId: string;
+  doctorName?: string;
+  visitDate?: string;
+  chiefComplaint?: string;
+  visitType?: string;
+  diagnosis: string;
+  treatmentDone: string;
+  prescription: Array<{
+    drug: string;
+    dose: string;
+    frequency: string;
+    duration: string;
+    instructions: string;
+  }>;
+  sharedNotes: string;
+  followUpDate: string | null;
+  privateNote?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export function serializeClinicalNoteForViewer(
+  note: ClinicalNoteLike & {
+    createdAt?: Date | string;
+    updatedAt?: Date | string;
+  },
+  viewer: Pick<AuthPrincipal, 'id' | 'roles'>,
+  extras?: {
+    doctorName?: string;
+    visitDate?: string;
+    chiefComplaint?: string;
+    visitType?: string;
+  },
+): SerializedClinicalNote | null {
+  const projected = projectClinicalNoteForViewer(note, viewer);
+  if (!projected) {
+    return null;
+  }
+
+  const followUpIso =
+    projected.followUpDate instanceof Date
+      ? projected.followUpDate.toISOString()
+      : typeof projected.followUpDate === 'string' && projected.followUpDate
+        ? new Date(projected.followUpDate).toISOString()
+        : null;
+
+  const base: SerializedClinicalNote = {
+    id: projected.id,
+    visitId: projected.visitId,
+    patientId: projected.patientId,
+    doctorId: projected.doctorId,
+    ...(extras?.doctorName !== undefined ? { doctorName: extras.doctorName } : {}),
+    ...(extras?.visitDate !== undefined ? { visitDate: extras.visitDate } : {}),
+    ...(extras?.chiefComplaint !== undefined ? { chiefComplaint: extras.chiefComplaint } : {}),
+    ...(extras?.visitType !== undefined ? { visitType: extras.visitType } : {}),
+    diagnosis: projected.diagnosis ?? '',
+    treatmentDone: projected.treatmentDone ?? '',
+    prescription: (projected.prescription ?? []).map((line) => ({
+      drug: line.drug,
+      dose: line.dose ?? '',
+      frequency: line.frequency ?? '',
+      duration: line.duration ?? '',
+      instructions: line.instructions ?? '',
+    })),
+    sharedNotes: projected.sharedNotes ?? '',
+    followUpDate: followUpIso,
+    ...(note.createdAt
+      ? {
+          createdAt: note.createdAt instanceof Date ? note.createdAt.toISOString() : note.createdAt,
+        }
+      : {}),
+    ...(note.updatedAt
+      ? {
+          updatedAt: note.updatedAt instanceof Date ? note.updatedAt.toISOString() : note.updatedAt,
+        }
+      : {}),
+  };
+
+  if ('privateNote' in projected) {
+    base.privateNote = projected.privateNote ?? '';
+  }
+
+  return base;
+}

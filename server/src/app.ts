@@ -10,19 +10,19 @@ import { sanitizeNoSql } from './middleware/sanitize.js';
 import { auditRouter } from './routes/audit.routes.js';
 import { attachmentsRouter } from './routes/attachments.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { clinicalNotesRouter } from './routes/clinicalNotes.routes.js';
 import {
-  clinicalNotesRouter,
   installmentsRouter,
   invoicesRouter,
   paymentsRouter,
   reportsRouter,
   servicesRouter,
   showcaseRouter,
-  treatmentPlansRouter,
 } from './routes/domainStubs.routes.js';
 import { filesRouter } from './routes/files.routes.js';
 import { patientsRouter } from './routes/patients.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
+import { treatmentPlansRouter } from './routes/treatmentPlans.routes.js';
 import { usersRouter } from './routes/users.routes.js';
 import { visitsRouter } from './routes/visits.routes.js';
 import { ForbiddenError } from './utils/errors.js';
