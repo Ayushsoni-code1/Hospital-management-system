@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors.js';
 
@@ -66,9 +67,37 @@ function resolveSafePath(storageKey: string): string {
   return fullPath;
 }
 
+export interface SaveUploadOptions {
+  strictImageValidation?: boolean;
+  allowedMimes?: readonly AllowedMime[];
+}
+
+async function stripImageExif(
+  buffer: Buffer,
+  mime: Exclude<AllowedMime, 'application/pdf'>,
+  strictImageValidation: boolean,
+): Promise<Buffer> {
+  try {
+    const pipeline = sharp(buffer, { failOn: 'error' }).rotate();
+    if (mime === 'image/jpeg') {
+      return await pipeline.jpeg({ quality: 90 }).toBuffer();
+    }
+    if (mime === 'image/png') {
+      return await pipeline.png().toBuffer();
+    }
+    return await pipeline.webp({ quality: 90 }).toBuffer();
+  } catch {
+    if (strictImageValidation || buffer.length > 16) {
+      throw new BadRequestError('Invalid or corrupted image file');
+    }
+    return buffer;
+  }
+}
+
 export async function saveUploadedBuffer(
   buffer: Buffer,
   declaredMime?: string,
+  options?: SaveUploadOptions,
 ): Promise<{ storageKey: string; mime: AllowedMime; size: number }> {
   if (buffer.length === 0) {
     throw new BadRequestError('Empty file upload is not allowed');
@@ -81,6 +110,9 @@ export async function saveUploadedBuffer(
   if (!detected) {
     throw new BadRequestError('Unsupported file type; allowed: jpg, png, webp, pdf');
   }
+  if (options?.allowedMimes && !options.allowedMimes.includes(detected)) {
+    throw new BadRequestError(`File type ${detected} is not allowed for this upload`);
+  }
   if (declaredMime && declaredMime !== detected) {
     const normalized = declaredMime === 'image/jpg' ? 'image/jpeg' : declaredMime;
     if (normalized !== detected) {
@@ -88,7 +120,12 @@ export async function saveUploadedBuffer(
     }
   }
 
-  const scan = await virusScanner(buffer, detected);
+  const processedBuffer =
+    detected === 'application/pdf'
+      ? buffer
+      : await stripImageExif(buffer, detected, Boolean(options?.strictImageValidation));
+
+  const scan = await virusScanner(processedBuffer, detected);
   if (!scan.clean) {
     throw new BadRequestError(scan.reason ?? 'File failed security scan');
   }
@@ -98,12 +135,12 @@ export async function saveUploadedBuffer(
   const fullPath = resolveSafePath(storageKey);
 
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.writeFile(fullPath, buffer);
+  await fs.writeFile(fullPath, processedBuffer);
 
   return {
     storageKey,
     mime: detected,
-    size: buffer.length,
+    size: processedBuffer.length,
   };
 }
 

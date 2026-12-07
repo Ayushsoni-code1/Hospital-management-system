@@ -10,19 +10,6 @@ function planned(phase: number) {
   };
 }
 
-export const patientsRouter = Router();
-patientsRouter.use(requireAuth);
-patientsRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(3));
-patientsRouter.post('/', requireRoles('receptionist', 'doctor', 'admin'), planned(3));
-patientsRouter.get('/:id', requireRoles('receptionist', 'doctor', 'admin'), planned(3));
-patientsRouter.patch('/:id', requireRoles('receptionist', 'doctor', 'admin'), planned(3));
-patientsRouter.patch(
-  '/:id/other-treatments',
-  requireRoles('receptionist', 'doctor', 'admin'),
-  planned(3),
-);
-patientsRouter.delete('/:id', requireRoles('admin'), planned(3));
-
 export const visitsRouter = Router();
 visitsRouter.use(requireAuth);
 visitsRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(4));
@@ -35,16 +22,6 @@ clinicalNotesRouter.get('/visit/:visitId', planned(5));
 clinicalNotesRouter.get('/patient/:patientId', planned(5));
 clinicalNotesRouter.post('/', requireRoles('doctor'), planned(5));
 clinicalNotesRouter.patch('/:id', requireRoles('doctor'), planned(5));
-
-export const attachmentsRouter = Router();
-attachmentsRouter.use(requireAuth);
-attachmentsRouter.get(
-  '/patient/:patientId',
-  requireRoles('receptionist', 'doctor', 'admin'),
-  planned(3),
-);
-attachmentsRouter.post('/', requireRoles('receptionist', 'doctor', 'admin'), planned(3));
-attachmentsRouter.delete('/:id', requireRoles('admin'), planned(3));
 
 export const treatmentPlansRouter = Router();
 treatmentPlansRouter.use(requireAuth);

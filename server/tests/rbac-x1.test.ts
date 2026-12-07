@@ -96,16 +96,50 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: '/api/audit-logs',
         expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
       },
-      // Patients
+      // Patients (Phase 3 active)
       {
         method: 'get',
         path: '/api/patients',
-        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/patients/check-duplicates',
+        body: { mobile: '+919899990000', name: 'Test Check' },
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/patients',
+        body: { name: 'Invalid Body' },
+        expected: { unauth: 401, receptionist: 400, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'get',
+        path: `/api/patients/${sampleId}`,
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'patch',
+        path: `/api/patients/${sampleId}`,
+        body: { referredBy: 'Dr. Test' },
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'patch',
+        path: `/api/patients/${sampleId}/other-treatments`,
+        body: { action: 'remove_medication', itemId: sampleId },
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/patients/${sampleId}/photo`,
+        expected: { unauth: 401, receptionist: 400, doctor: 400, admin: 400, adminDoctor: 400 },
       },
       {
         method: 'delete',
         path: `/api/patients/${sampleId}`,
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       // Visits
       {
@@ -124,11 +158,21 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: '/api/clinical-notes',
         expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 403, adminDoctor: 501 },
       },
-      // Attachments & Treatment Plans
+      // Attachments (Phase 3 active) & Treatment Plans
+      {
+        method: 'get',
+        path: `/api/attachments/patient/${sampleId}`,
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: '/api/attachments',
+        expected: { unauth: 401, receptionist: 400, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
       {
         method: 'delete',
         path: `/api/attachments/${sampleId}`,
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',

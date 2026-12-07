@@ -1,5 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, Search, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
+import { Badge } from '../../components/ui/Badge';
 import {
   Card,
   CardContent,
@@ -7,22 +12,346 @@ import {
   CardHeader,
   CardTitle,
 } from '../../components/ui/Card';
+import { Input } from '../../components/ui/Input';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { apiFetch } from '../../lib/api';
+import { cn } from '../../lib/cn';
+import { formatINR } from '../../lib/format';
+import type {
+  AttachmentItem,
+  PatientRecord,
+  PatientSearchItem,
+  PatientSummary,
+} from '../../types/patient';
+import { PatientAttachmentsPanel } from '../patients/PatientAttachmentsPanel';
+import { PatientProfilePanel } from '../patients/PatientProfilePanel';
+import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
+
+type ReceptionTab = 'register' | 'profile' | 'files' | 'payments' | 'bill';
+
+function isTypingElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+}
+
+const VALID_TABS = new Set<ReceptionTab>(['register', 'profile', 'files', 'payments', 'bill']);
 
 export function ReceptionPage() {
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedPatientId = searchParams.get('patientId');
+  const rawTab = searchParams.get('tab') as ReceptionTab | null;
+  const activeTab: ReceptionTab =
+    rawTab && VALID_TABS.has(rawTab) ? rawTab : selectedPatientId ? 'profile' : 'register';
+
+  const setActiveTab = (nextTab: ReceptionTab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', nextTab);
+      return next;
+    });
+  };
+
+  const [searchText, setSearchText] = useState('');
+  const debouncedSearch = useDebouncedValue(searchText.trim(), 250);
+  const [focusRegisterCount, setFocusRegisterCount] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keyboard shortcuts: / search, N new patient, P payment, B bill
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTypingElement(e.target)) {
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'register');
+          return next;
+        });
+        setFocusRegisterCount((c) => c + 1);
+      } else if (e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'payments');
+          return next;
+        });
+      } else if (e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'bill');
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setSearchParams]);
+
+  const searchQuery = useQuery({
+    queryKey: ['patients', 'search', debouncedSearch],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: '1', limit: '20' });
+      if (debouncedSearch) {
+        params.set('q', debouncedSearch);
+      }
+      return apiFetch<{
+        items: PatientSearchItem[];
+        total: number;
+      }>(`/api/patients?${params.toString()}`);
+    },
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ['patients', 'detail', selectedPatientId],
+    queryFn: () =>
+      apiFetch<{
+        patient: PatientRecord;
+        summary: PatientSummary;
+        attachments: AttachmentItem[];
+      }>(`/api/patients/${selectedPatientId}`),
+    enabled: Boolean(selectedPatientId),
+  });
+
+  const selectPatient = (patientId: string, nextTab: ReceptionTab = 'profile') => {
+    setSearchParams({ patientId, tab: nextTab });
+  };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('reception.title')}</CardTitle>
-          <CardDescription>{t('reception.subtitle')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Alert variant="info">{t('reception.phaseNotice')}</Alert>
-          <p className="text-xs text-slate-600">{t('reception.privacyNotice')}</p>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">{t('reception.title')}</h1>
+          <p className="text-xs text-slate-600">{t('reception.subtitle')}</p>
+        </div>
+        <p className="text-xs text-slate-500">{t('reception.privacyNotice')}</p>
+      </div>
+
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        {/* Left pane: Search + Live Queue placeholder */}
+        <div className="w-full shrink-0 space-y-4 lg:w-96">
+          <Card>
+            <CardHeader className="py-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Users className="h-4 w-4 text-teal-700" />
+                <span>{t('reception.searchHeading')}</span>
+              </CardTitle>
+              <CardDescription className="text-xs">{t('reception.searchHint')}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  ref={searchInputRef}
+                  type="search"
+                  aria-label={t('reception.searchPlaceholder')}
+                  placeholder={t('reception.searchPlaceholder')}
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+
+              {searchQuery.isLoading ? (
+                <div className="space-y-2" aria-label="Loading patients">
+                  {[1, 2, 3].map((row) => (
+                    <div
+                      key={row}
+                      className="h-16 animate-pulse rounded-md border border-slate-100 bg-slate-100"
+                    />
+                  ))}
+                </div>
+              ) : searchQuery.isError ? (
+                <Alert variant="error" role="alert">
+                  {searchQuery.error.message}
+                </Alert>
+              ) : (searchQuery.data?.items.length ?? 0) === 0 ? (
+                <p className="py-4 text-center text-sm text-slate-500">
+                  {t('app.noSearchMatches')}
+                </p>
+              ) : (
+                <ul className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+                  {searchQuery.data!.items.map((item) => {
+                    const isSelected = item.id === selectedPatientId;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectPatient(item.id, 'profile')}
+                          className={cn(
+                            'w-full rounded-md border p-2.5 text-left transition-colors',
+                            isSelected
+                              ? 'border-teal-600 bg-teal-50/60'
+                              : 'border-slate-200 bg-white hover:bg-slate-50',
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-semibold text-slate-900">
+                              {item.name}
+                            </span>
+                            <Badge variant={item.statusBadge === 'RETURNING' ? 'blue' : 'green'}>
+                              {t(`patients.badges.${item.statusBadge}`)}
+                            </Badge>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                            <span>{item.uhid}</span>
+                            <span>·</span>
+                            <span>{item.mobile}</span>
+                            {item.displayAgeYears !== null && (
+                              <>
+                                <span>·</span>
+                                <span>
+                                  {item.displayAgeYears}y {item.gender[0]?.toUpperCase()}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          {(item.allergies.length > 0 || item.outstandingBalancePaise > 0) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {item.allergies.length > 0 && (
+                                <Badge variant="red" className="gap-1">
+                                  <AlertCircle className="h-3 w-3" />
+                                  <span>Allergy</span>
+                                </Badge>
+                              )}
+                              {item.outstandingBalancePaise > 0 && (
+                                <Badge variant="amber">
+                                  Due {formatINR(item.outstandingBalancePaise)}
+                                </Badge>
+                              )}
+                            </div>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="py-3">
+              <CardTitle className="text-sm">{t('reception.liveQueueTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="py-3">
+              <Alert variant="info" className="text-xs">
+                {t('reception.liveQueuePhaseNotice')}
+              </Alert>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right pane: Patient Work Panel tabs */}
+        <div className="min-w-0 flex-1 space-y-4">
+          <div
+            role="tablist"
+            aria-label="Patient workspace tabs"
+            className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
+          >
+            {(
+              [
+                { id: 'register', label: t('reception.tabs.register') },
+                {
+                  id: 'profile',
+                  label: t('reception.tabs.profile'),
+                  disabled: !selectedPatientId,
+                },
+                { id: 'files', label: t('reception.tabs.files'), disabled: !selectedPatientId },
+                { id: 'payments', label: t('reception.tabs.payments') },
+                { id: 'bill', label: t('reception.tabs.bill') },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={activeTab === tab.id}
+                disabled={'disabled' in tab ? tab.disabled : false}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  'rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  activeTab === tab.id
+                    ? 'bg-teal-700 text-white'
+                    : 'text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === 'register' && (
+            <PatientRegistrationForm
+              focusTrigger={focusRegisterCount}
+              onRegistered={(patient) => selectPatient(patient.id, 'profile')}
+              onOpenExisting={(id) => selectPatient(id, 'profile')}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <>
+              {!selectedPatientId ? (
+                <Alert variant="info">{t('reception.selectPatientPrompt')}</Alert>
+              ) : detailQuery.isLoading ? (
+                <div className="h-48 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
+              ) : detailQuery.isError ? (
+                <Alert variant="error" role="alert">
+                  {detailQuery.error.message}
+                </Alert>
+              ) : detailQuery.data ? (
+                <PatientProfilePanel
+                  key={detailQuery.data.patient.id}
+                  patient={detailQuery.data.patient}
+                  summary={detailQuery.data.summary}
+                />
+              ) : null}
+            </>
+          )}
+
+          {activeTab === 'files' && (
+            <>
+              {!selectedPatientId ? (
+                <Alert variant="info">{t('reception.selectPatientPrompt')}</Alert>
+              ) : detailQuery.isLoading ? (
+                <div className="h-48 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
+              ) : detailQuery.isError ? (
+                <Alert variant="error" role="alert">
+                  {detailQuery.error.message}
+                </Alert>
+              ) : detailQuery.data ? (
+                <PatientAttachmentsPanel
+                  key={detailQuery.data.patient.id}
+                  patientId={detailQuery.data.patient.id}
+                  attachments={detailQuery.data.attachments}
+                />
+              ) : null}
+            </>
+          )}
+
+          {(activeTab === 'payments' || activeTab === 'bill') && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {activeTab === 'payments'
+                    ? t('reception.tabs.payments')
+                    : t('reception.tabs.bill')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Alert variant="info">{t('reception.comingInPhase')}</Alert>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

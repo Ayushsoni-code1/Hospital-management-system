@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
@@ -38,6 +39,18 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
           path: issue.path.map(String).join('.'),
           message: issue.message,
         })),
+      },
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? 'File exceeds 10 MB limit' : `Upload error: ${err.message}`;
+    res.status(400).json({
+      error: {
+        code: 'UPLOAD_ERROR',
+        message,
       },
     });
     return;

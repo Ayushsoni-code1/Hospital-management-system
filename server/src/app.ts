@@ -8,13 +8,12 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createLoginRateLimiter } from './middleware/rateLimit.js';
 import { sanitizeNoSql } from './middleware/sanitize.js';
 import { auditRouter } from './routes/audit.routes.js';
+import { attachmentsRouter } from './routes/attachments.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import {
-  attachmentsRouter,
   clinicalNotesRouter,
   installmentsRouter,
   invoicesRouter,
-  patientsRouter,
   paymentsRouter,
   reportsRouter,
   servicesRouter,
@@ -23,6 +22,7 @@ import {
   visitsRouter,
 } from './routes/domainStubs.routes.js';
 import { filesRouter } from './routes/files.routes.js';
+import { patientsRouter } from './routes/patients.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { usersRouter } from './routes/users.routes.js';
 import { ForbiddenError } from './utils/errors.js';
