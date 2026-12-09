@@ -9,6 +9,7 @@ import { AuthSession } from '../models/AuthSession.js';
 import { User, type UserDocument } from '../models/User.js';
 import { ForbiddenError, LockedError, UnauthorizedError } from '../utils/errors.js';
 import { recordAudit } from './audit.service.js';
+import { createSignedReadUrl } from './storage.service.js';
 
 export const ACCESS_COOKIE_NAME = 'clinic_access_token';
 export const REFRESH_COOKIE_NAME = 'clinic_refresh_token';
@@ -128,7 +129,17 @@ export function serializeUserForClient(user: UserDocument) {
     email: user.email,
     mobile: user.mobile,
     roles: user.roles,
-    doctorProfile: user.doctorProfile ?? null,
+    doctorProfile: user.doctorProfile
+      ? {
+          speciality: user.doctorProfile.speciality ?? '',
+          registrationNo: user.doctorProfile.registrationNo ?? '',
+          allowSignatureOnBills: user.doctorProfile.allowSignatureOnBills ?? false,
+          hasSignature: Boolean(user.doctorProfile.signatureKey),
+          signatureUrl: user.doctorProfile.signatureKey
+            ? createSignedReadUrl(user.doctorProfile.signatureKey, 300)
+            : null,
+        }
+      : null,
     isActive: user.isActive,
     lastLoginAt: user.lastLoginAt ?? null,
   };

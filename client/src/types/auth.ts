@@ -5,6 +5,8 @@ export interface DoctorProfile {
   registrationNo?: string;
   signatureKey?: string;
   allowSignatureOnBills: boolean;
+  hasSignature?: boolean;
+  signatureUrl?: string | null;
 }
 
 export interface AuthUser {
@@ -26,5 +28,6 @@ export interface DoctorSummary {
     speciality: string;
     registrationNo: string;
     allowSignatureOnBills: boolean;
+    hasSignature?: boolean;
   };
 }

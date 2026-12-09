@@ -75,6 +75,8 @@ export interface SerializedVisit {
 interface RawInvoiceTotal {
   _id: Types.ObjectId;
   patientId: Types.ObjectId;
+  kind?: 'invoice' | 'credit_note';
+  creditNoteForInvoiceId?: Types.ObjectId;
   totalPaise?: number;
 }
 
@@ -153,7 +155,13 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
           isDeleted: { $ne: true },
           status: { $in: ['draft', 'finalized'] },
         })
-        .project<RawInvoiceTotal>({ _id: 1, patientId: 1, totalPaise: 1 })
+        .project<RawInvoiceTotal>({
+          _id: 1,
+          patientId: 1,
+          kind: 1,
+          creditNoteForInvoiceId: 1,
+          totalPaise: 1,
+        })
         .toArray(),
       db
         .collection<RawPaymentTotal>('payments')
@@ -165,8 +173,15 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
         .toArray(),
     ]);
 
+    const creditedIds = new Set<string>(
+      invoices
+        .filter((inv) => inv.kind === 'credit_note' && inv.creditNoteForInvoiceId)
+        .map((inv) => String(inv.creditNoteForInvoiceId)),
+    );
+
     const activeInvoicesById = new Map<string, { patientId: string; totalPaise: number }>();
     for (const inv of invoices) {
+      if (inv.kind === 'credit_note' || creditedIds.has(String(inv._id))) continue;
       activeInvoicesById.set(String(inv._id), {
         patientId: String(inv.patientId),
         totalPaise: inv.totalPaise ?? 0,

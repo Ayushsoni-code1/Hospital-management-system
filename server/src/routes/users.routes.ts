@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ROLES } from '../config/roles.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRoles } from '../middleware/authorize.js';
+import { uploadSingleFile } from '../middleware/upload.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import { markSoftDeleted } from '../models/plugins/softDelete.js';
 import { User } from '../models/User.js';
@@ -13,7 +14,10 @@ import {
   revokeAllUserSessions,
   serializeUserForClient,
 } from '../services/auth.service.js';
+import { saveUploadedBuffer } from '../services/storage.service.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors.js';
+
+const SIGNATURE_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 const objectIdSchema = z.object({
   id: z.string().refine((val) => mongoose.Types.ObjectId.isValid(val), 'Invalid user ID'),
@@ -83,9 +87,47 @@ usersRouter.get('/doctors', requireRoles('receptionist', 'doctor', 'admin'), asy
         speciality: doc.doctorProfile?.speciality ?? '',
         registrationNo: doc.doctorProfile?.registrationNo ?? '',
         allowSignatureOnBills: doc.doctorProfile?.allowSignatureOnBills ?? false,
+        hasSignature: Boolean(doc.doctorProfile?.signatureKey),
       },
     })),
   });
+});
+
+usersRouter.post('/me/signature', requireRoles('doctor'), uploadSingleFile, async (req, res) => {
+  if (!req.file) {
+    throw new BadRequestError('Signature image file is required');
+  }
+
+  const user = await User.findById(req.auth!.id);
+  if (!user) {
+    throw new NotFoundError('User not found');
+  }
+
+  const saved = await saveUploadedBuffer(req.file.buffer, req.file.mimetype, {
+    strictImageValidation: true,
+    allowedMimes: SIGNATURE_IMAGE_MIMES,
+  });
+
+  user.doctorProfile = {
+    speciality: user.doctorProfile?.speciality,
+    registrationNo: user.doctorProfile?.registrationNo,
+    signatureKey: saved.storageKey,
+    allowSignatureOnBills: user.doctorProfile?.allowSignatureOnBills ?? false,
+  };
+  await user.save();
+
+  await recordAudit({
+    actorId: req.auth!.id,
+    actorRoles: req.auth!.roles,
+    action: 'user.signature_upload',
+    entity: 'User',
+    entityId: user.id,
+    diff: { mime: saved.mime, size: saved.size },
+    ip: req.ip ?? 'unknown',
+    userAgent: req.get('user-agent'),
+  });
+
+  res.json({ user: serializeUserForClient(user) });
 });
 
 usersRouter.patch(

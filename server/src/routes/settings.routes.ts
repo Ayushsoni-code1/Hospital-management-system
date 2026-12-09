@@ -2,11 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRoles } from '../middleware/authorize.js';
+import { uploadSingleFile } from '../middleware/upload.js';
 import { validateBody } from '../middleware/validate.js';
 import { recordAudit } from '../services/audit.service.js';
 import { ensureDefaultClinicSettings } from '../services/seed.service.js';
-import { createSignedReadUrl } from '../services/storage.service.js';
-import { NotImplementedError } from '../utils/errors.js';
+import { createSignedReadUrl, saveUploadedBuffer } from '../services/storage.service.js';
+import { BadRequestError } from '../utils/errors.js';
+
+const BRANDING_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 const updateSettingsSchema = z
   .object({
@@ -108,10 +111,58 @@ settingsRouter.patch(
   },
 );
 
-settingsRouter.post('/logo', requireRoles('admin'), (_req, _res) => {
-  throw new NotImplementedError('Clinic logo upload will be implemented in Phase 8');
+settingsRouter.post('/logo', requireRoles('admin'), uploadSingleFile, async (req, res) => {
+  if (!req.file) {
+    throw new BadRequestError('Clinic logo image file is required');
+  }
+
+  const saved = await saveUploadedBuffer(req.file.buffer, req.file.mimetype, {
+    strictImageValidation: true,
+    allowedMimes: BRANDING_IMAGE_MIMES,
+  });
+
+  const { settings } = await ensureDefaultClinicSettings();
+  settings.logoKey = saved.storageKey;
+  await settings.save();
+
+  await recordAudit({
+    actorId: req.auth!.id,
+    actorRoles: req.auth!.roles,
+    action: 'settings.logo_upload',
+    entity: 'ClinicSettings',
+    entityId: settings.id,
+    diff: { mime: saved.mime, size: saved.size },
+    ip: req.ip ?? 'unknown',
+    userAgent: req.get('user-agent'),
+  });
+
+  res.json({ settings: serializeSettings(settings) });
 });
 
-settingsRouter.post('/stamp', requireRoles('admin'), (_req, _res) => {
-  throw new NotImplementedError('Clinic stamp upload will be implemented in Phase 8');
+settingsRouter.post('/stamp', requireRoles('admin'), uploadSingleFile, async (req, res) => {
+  if (!req.file) {
+    throw new BadRequestError('Clinic stamp image file is required');
+  }
+
+  const saved = await saveUploadedBuffer(req.file.buffer, req.file.mimetype, {
+    strictImageValidation: true,
+    allowedMimes: BRANDING_IMAGE_MIMES,
+  });
+
+  const { settings } = await ensureDefaultClinicSettings();
+  settings.stampKey = saved.storageKey;
+  await settings.save();
+
+  await recordAudit({
+    actorId: req.auth!.id,
+    actorRoles: req.auth!.roles,
+    action: 'settings.stamp_upload',
+    entity: 'ClinicSettings',
+    entityId: settings.id,
+    diff: { mime: saved.mime, size: saved.size },
+    ip: req.ip ?? 'unknown',
+    userAgent: req.get('user-agent'),
+  });
+
+  res.json({ settings: serializeSettings(settings) });
 });

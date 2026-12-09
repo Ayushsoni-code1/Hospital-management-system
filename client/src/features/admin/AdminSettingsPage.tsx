@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { ImagePlus, Stamp } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -18,6 +19,9 @@ import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
 import { apiFetch } from '../../lib/api';
 import type { ClinicSettings } from '../../types/settings';
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const settingsSchema = z.object({
   name: z.string().trim().min(2, 'Clinic name is required').max(160),
@@ -103,6 +107,72 @@ export function AdminSettingsPage() {
       toast.success(t('admin.settingsSaved'));
     },
     onError: (err: Error) => {
+      toast.error(err.message);
+    },
+  });
+
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [stampFile, setStampFile] = useState<File | null>(null);
+  const [brandingError, setBrandingError] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const stampInputRef = useRef<HTMLInputElement | null>(null);
+
+  const validateBrandingFile = (file: File | null): File => {
+    if (!file) {
+      throw new Error('Select a JPG, PNG, or WebP image file first');
+    }
+    if (!ALLOWED_IMAGE_MIMES.has(file.type)) {
+      throw new Error('Only JPG, PNG, and WebP images are allowed');
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new Error('Image exceeds 10 MB limit');
+    }
+    return file;
+  };
+
+  const uploadLogoMutation = useMutation({
+    mutationFn: async () => {
+      const file = validateBrandingFile(logoFile);
+      const fd = new FormData();
+      fd.append('file', file);
+      return apiFetch<{ settings: ClinicSettings }>('/api/settings/logo', {
+        method: 'POST',
+        body: fd,
+      });
+    },
+    onSuccess: (data) => {
+      setLogoFile(null);
+      if (logoInputRef.current) logoInputRef.current.value = '';
+      setBrandingError(null);
+      qc.setQueryData(['settings', 'clinic'], data.settings);
+      void qc.invalidateQueries({ queryKey: ['settings', 'public'] });
+      toast.success(t('admin.logoUploaded'));
+    },
+    onError: (err: Error) => {
+      setBrandingError(err.message);
+      toast.error(err.message);
+    },
+  });
+
+  const uploadStampMutation = useMutation({
+    mutationFn: async () => {
+      const file = validateBrandingFile(stampFile);
+      const fd = new FormData();
+      fd.append('file', file);
+      return apiFetch<{ settings: ClinicSettings }>('/api/settings/stamp', {
+        method: 'POST',
+        body: fd,
+      });
+    },
+    onSuccess: (data) => {
+      setStampFile(null);
+      if (stampInputRef.current) stampInputRef.current.value = '';
+      setBrandingError(null);
+      qc.setQueryData(['settings', 'clinic'], data.settings);
+      toast.success(t('admin.stampUploaded'));
+    },
+    onError: (err: Error) => {
+      setBrandingError(err.message);
       toast.error(err.message);
     },
   });
@@ -197,6 +267,100 @@ export function AdminSettingsPage() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('admin.brandingTitle')}</CardTitle>
+          <CardDescription>{t('admin.brandingSubtitle')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {brandingError && (
+            <Alert variant="error" role="alert">
+              {brandingError}
+            </Alert>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Clinic Logo */}
+            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="clinic-logo-file" className="flex items-center gap-1.5">
+                  <ImagePlus className="h-4 w-4 text-teal-700" />
+                  <span>{t('admin.logoLabel')}</span>
+                </Label>
+                {settingsQuery.data?.logoUrl ? (
+                  <img
+                    src={settingsQuery.data.logoUrl}
+                    alt="Current clinic logo"
+                    className="h-12 w-12 rounded border border-slate-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <span className="text-xs text-slate-500">Not uploaded</span>
+                )}
+              </div>
+              <Input
+                ref={logoInputRef}
+                id="clinic-logo-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  setLogoFile(e.target.files?.[0] ?? null);
+                  setBrandingError(null);
+                }}
+                className="text-xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!logoFile || uploadLogoMutation.isPending}
+                onClick={() => uploadLogoMutation.mutate()}
+              >
+                {t('admin.uploadLogo')}
+              </Button>
+            </div>
+
+            {/* Clinic Stamp */}
+            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="clinic-stamp-file" className="flex items-center gap-1.5">
+                  <Stamp className="h-4 w-4 text-teal-700" />
+                  <span>{t('admin.stampLabel')}</span>
+                </Label>
+                {settingsQuery.data?.stampUrl ? (
+                  <img
+                    src={settingsQuery.data.stampUrl}
+                    alt="Current clinic stamp"
+                    className="h-12 w-12 rounded border border-slate-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <span className="text-xs text-slate-500">Not uploaded</span>
+                )}
+              </div>
+              <Input
+                ref={stampInputRef}
+                id="clinic-stamp-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  setStampFile(e.target.files?.[0] ?? null);
+                  setBrandingError(null);
+                }}
+                className="text-xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!stampFile || uploadStampMutation.isPending}
+                onClick={() => uploadStampMutation.mutate()}
+              >
+                {t('admin.uploadStamp')}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

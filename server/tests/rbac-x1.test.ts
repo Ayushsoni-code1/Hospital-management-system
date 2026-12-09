@@ -66,7 +66,12 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
       {
         method: 'post',
         path: '/api/settings/logo',
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'post',
+        path: '/api/settings/stamp',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 400, adminDoctor: 400 },
       },
       // Users
       {
@@ -84,6 +89,11 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: '/api/users/me/signature',
         body: { allowSignatureOnBills: true },
         expected: { unauth: 401, receptionist: 403, doctor: 200, admin: 403, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/users/me/signature',
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 403, adminDoctor: 400 },
       },
       {
         method: 'delete',
@@ -263,9 +273,25 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         expected: { unauth: 401, receptionist: 404, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
+        method: 'get',
+        path: `/api/invoices/${sampleId}/pdf`,
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
         method: 'post',
         path: `/api/invoices/${sampleId}/finalize`,
-        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 404, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/invoices/${sampleId}/credit-note`,
+        body: { reason: 'Correction required' },
+        expected: { unauth: 401, receptionist: 404, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'delete',
+        path: `/api/invoices/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'get',

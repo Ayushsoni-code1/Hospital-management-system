@@ -1,6 +1,7 @@
 export type PaymentMode = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'cheque';
 export type ReversalRequestStatus = 'none' | 'pending' | 'approved' | 'rejected';
 export type InvoiceStatus = 'draft' | 'finalized' | 'cancelled';
+export type InvoiceKind = 'invoice' | 'credit_note';
 export type PaymentLabelStatus = 'PAID' | 'PARTLY PAID' | 'DUE';
 export type InstallmentFrequency = 'weekly' | 'monthly' | 'custom';
 export type InstallmentItemStatus = 'Pending' | 'Partial' | 'Paid' | 'Overdue';
@@ -27,8 +28,36 @@ export interface InvoiceItemRecord {
   amountPaise: number;
 }
 
+export interface InvoiceSnapshotRecord {
+  clinic: {
+    name: string;
+    address: string;
+    phone: string;
+    registrationNo: string;
+    gstin: string;
+    logoUrl: string | null;
+    stampUrl: string | null;
+  };
+  doctor: {
+    id: string;
+    name: string;
+    speciality: string;
+    registrationNo: string;
+    signatureUrl: string | null;
+    allowSignatureOnBills: boolean;
+  } | null;
+  patient: {
+    name: string;
+    uhid: string;
+    ageYears: number | null;
+    gender: string;
+    mobile: string;
+  };
+}
+
 export interface InvoiceRecord {
   id: string;
+  kind?: InvoiceKind;
   invoiceNo: string | null;
   invoiceRef: string;
   financialYear: string;
@@ -42,25 +71,58 @@ export interface InvoiceRecord {
   discountPaise: number;
   taxPaise: number;
   totalPaise: number;
+  totalInWords?: string;
   paidPaise: number;
   balancePaise: number;
   paymentStatus: PaymentLabelStatus;
   notes: string;
   status: InvoiceStatus;
   finalizedAt: string | null;
+  verificationToken?: string | null;
+  pdfPrintCount?: number;
   hasInstallmentPlan: boolean;
+  hasCreditNote?: boolean;
+  creditNoteId?: string | null;
+  creditNoteNo?: string | null;
+  creditNoteForInvoiceId?: string | null;
+  creditNoteForInvoiceNo?: string | null;
+  creditNoteReason?: string;
+  replacesInvoiceId?: string | null;
+  snapshot?: InvoiceSnapshotRecord | null;
   patient: {
     id: string;
     uhid: string;
     name: string;
     mobile: string;
+    ageYears?: number | null;
+    gender?: string;
   };
   doctor: {
     id: string;
     name: string;
+    registrationNo?: string;
+    allowSignatureOnBills?: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface InvoiceDetailResponse {
+  invoice: InvoiceRecord;
+  payments: PaymentRecord[];
+  installmentPlan: InstallmentPlanRecord | null;
+  verificationPath: string | null;
+  qrDataUrl: string | null;
+}
+
+export interface InvoiceVerificationResponse {
+  verified: true;
+  kind: InvoiceKind;
+  invoiceNo: string;
+  dateIST: string;
+  finalizedAt: string;
+  totalPaise: number;
+  clinicName: string;
 }
 
 export interface PaymentRecord {

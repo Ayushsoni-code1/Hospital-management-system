@@ -1,8 +1,12 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
+import { ConflictError } from '../utils/errors.js';
 import { softDeletePlugin, type SoftDeleteFields } from './plugins/softDelete.js';
 
 export const INVOICE_STATUSES = ['draft', 'finalized', 'cancelled'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const INVOICE_KINDS = ['invoice', 'credit_note'] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 
 export interface InvoiceItem {
   serviceId?: Types.ObjectId;
@@ -15,8 +19,36 @@ export interface InvoiceItem {
   amountPaise: number;
 }
 
+export interface InvoiceFrozenSnapshot {
+  clinic: {
+    name: string;
+    address: string;
+    phone: string;
+    registrationNo: string;
+    gstin?: string;
+    logoKey?: string;
+    stampKey?: string;
+  };
+  doctor?: {
+    id: Types.ObjectId;
+    name: string;
+    speciality?: string;
+    registrationNo?: string;
+    signatureKey?: string;
+    allowSignatureOnBills: boolean;
+  };
+  patient: {
+    name: string;
+    uhid: string;
+    ageYears?: number;
+    gender: string;
+    mobile: string;
+  };
+}
+
 export interface InvoiceDocument extends Document<Types.ObjectId>, SoftDeleteFields {
   readonly id: string;
+  kind: InvoiceKind;
   invoiceNo?: string;
   financialYear: string;
   patientId: Types.ObjectId;
@@ -32,9 +64,15 @@ export interface InvoiceDocument extends Document<Types.ObjectId>, SoftDeleteFie
   notes?: string;
   status: InvoiceStatus;
   finalizedAt?: Date;
+  finalizedBy?: Types.ObjectId;
   verificationToken?: string;
   pdfKey?: string;
+  pdfPrintCount: number;
+  lastPrintedAt?: Date;
+  snapshot?: InvoiceFrozenSnapshot;
   creditNoteForInvoiceId?: Types.ObjectId;
+  creditNoteReason?: string;
+  replacesInvoiceId?: Types.ObjectId;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -79,8 +117,45 @@ const invoiceItemSchema = new Schema<InvoiceItem>(
   { _id: false },
 );
 
+const invoiceSnapshotSchema = new Schema<InvoiceFrozenSnapshot>(
+  {
+    clinic: {
+      name: { type: String, required: true, trim: true },
+      address: { type: String, default: '', trim: true },
+      phone: { type: String, default: '', trim: true },
+      registrationNo: { type: String, default: '', trim: true },
+      gstin: { type: String, trim: true },
+      logoKey: { type: String, trim: true },
+      stampKey: { type: String, trim: true },
+    },
+    doctor: {
+      type: new Schema(
+        {
+          id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          name: { type: String, required: true, trim: true },
+          speciality: { type: String, trim: true },
+          registrationNo: { type: String, trim: true },
+          signatureKey: { type: String, trim: true },
+          allowSignatureOnBills: { type: Boolean, default: false },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    patient: {
+      name: { type: String, required: true, trim: true },
+      uhid: { type: String, required: true, trim: true },
+      ageYears: { type: Number },
+      gender: { type: String, required: true, trim: true },
+      mobile: { type: String, required: true, trim: true },
+    },
+  },
+  { _id: false },
+);
+
 const invoiceSchema = new Schema<InvoiceDocument>(
   {
+    kind: { type: String, enum: INVOICE_KINDS, required: true, default: 'invoice' },
     invoiceNo: { type: String, trim: true, maxlength: 40 },
     financialYear: { type: String, required: true, trim: true, maxlength: 16 },
     patientId: { type: Schema.Types.ObjectId, ref: 'Patient', required: true },
@@ -121,9 +196,15 @@ const invoiceSchema = new Schema<InvoiceDocument>(
     notes: { type: String, trim: true, maxlength: 500 },
     status: { type: String, enum: INVOICE_STATUSES, required: true, default: 'draft' },
     finalizedAt: { type: Date },
+    finalizedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     verificationToken: { type: String, trim: true },
     pdfKey: { type: String, trim: true },
+    pdfPrintCount: { type: Number, required: true, default: 0, min: 0 },
+    lastPrintedAt: { type: Date },
+    snapshot: { type: invoiceSnapshotSchema, default: undefined },
     creditNoteForInvoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
+    creditNoteReason: { type: String, trim: true, maxlength: 500 },
+    replacesInvoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   {
@@ -137,9 +218,75 @@ const invoiceSchema = new Schema<InvoiceDocument>(
   },
 );
 
+invoiceSchema.post('init', function () {
+  this.$locals.wasFinalized = this.status === 'finalized';
+});
+
+const ALLOWED_FINALIZED_PRINT_PATHS = new Set([
+  'pdfKey',
+  'pdfPrintCount',
+  'lastPrintedAt',
+  'updatedAt',
+]);
+
+invoiceSchema.pre('save', function () {
+  if (!this.isNew && this.$locals.wasFinalized) {
+    const disallowed = this.modifiedPaths().filter((p) => !ALLOWED_FINALIZED_PRINT_PATHS.has(p));
+    if (disallowed.length > 0) {
+      throw new ConflictError(
+        'Finalized invoices are immutable and cannot be modified; issue a credit note instead',
+        { disallowed },
+        'INVOICE_LOCKED',
+      );
+    }
+  }
+});
+
+const guardFinalizedQueryUpdate = function (this: mongoose.Query<unknown, InvoiceDocument>) {
+  const opts = this.getOptions() as { allowFinalizedPrintMeta?: boolean };
+  if (opts?.allowFinalizedPrintMeta) {
+    return;
+  }
+  const update = this.getUpdate() as Record<string, unknown> | null;
+  if (!update) return;
+  const setObj = (update.$set as Record<string, unknown> | undefined) ?? {};
+  const incObj = (update.$inc as Record<string, unknown> | undefined) ?? {};
+  const touchedKeys = [
+    ...Object.keys(update).filter((k) => !k.startsWith('$')),
+    ...Object.keys(setObj),
+    ...Object.keys(incObj),
+  ];
+  const onlyPrintMeta =
+    touchedKeys.length > 0 &&
+    touchedKeys.every((k) => ALLOWED_FINALIZED_PRINT_PATHS.has(k)) &&
+    !('$unset' in update) &&
+    !('$push' in update);
+  if (!onlyPrintMeta) {
+    this.where({ status: { $ne: 'finalized' } });
+  }
+};
+
+invoiceSchema.pre('updateOne', guardFinalizedQueryUpdate);
+invoiceSchema.pre('findOneAndUpdate', guardFinalizedQueryUpdate);
+invoiceSchema.pre('updateMany', guardFinalizedQueryUpdate);
+
 invoiceSchema.index(
   { invoiceNo: 1 },
   { unique: true, partialFilterExpression: { invoiceNo: { $type: 'string' } } },
+);
+invoiceSchema.index(
+  { verificationToken: 1 },
+  { unique: true, partialFilterExpression: { verificationToken: { $type: 'string' } } },
+);
+invoiceSchema.index(
+  { creditNoteForInvoiceId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      creditNoteForInvoiceId: { $type: 'objectId' },
+      isDeleted: false,
+    },
+  },
 );
 invoiceSchema.index({ patientId: 1, createdAt: -1 });
 invoiceSchema.index({ visitId: 1 });

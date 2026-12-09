@@ -280,9 +280,12 @@ export function DoctorPage() {
       return false;
     }
   });
-  const [allowSig, setAllowSig] = useState<boolean>(
-    Boolean(user?.doctorProfile?.allowSignatureOnBills),
-  );
+  const [allowSigDraft, setAllowSigDraft] = useState<boolean | null>(null);
+  const allowSig = allowSigDraft ?? Boolean(user?.doctorProfile?.allowSignatureOnBills);
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [uploadedSigUrl, setUploadedSigUrl] = useState<string | null>(null);
+  const [signatureError, setSignatureError] = useState<string | null>(null);
+  const signatureInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [holdingTarget, setHoldingTarget] = useState<{
     visitId: string;
@@ -675,10 +678,43 @@ export function DoctorPage() {
         body: JSON.stringify({ allowSignatureOnBills }),
       }),
     onSuccess: (data) => {
+      setAllowSigDraft(null);
       qc.setQueryData(['auth', 'me'], data.user);
       toast.success(t('doctor.signatureSaved'));
     },
     onError: (err: Error) => toast.error(err.message),
+  });
+
+  const uploadSignatureMutation = useMutation({
+    mutationFn: async () => {
+      if (!signatureFile) {
+        throw new Error('Select a JPG, PNG, or WebP signature image first');
+      }
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(signatureFile.type)) {
+        throw new Error('Only JPG, PNG, and WebP images are allowed');
+      }
+      if (signatureFile.size > 10 * 1024 * 1024) {
+        throw new Error('Signature image exceeds 10 MB limit');
+      }
+      const fd = new FormData();
+      fd.append('file', signatureFile);
+      return apiFetch<{ user: AuthUser }>('/api/users/me/signature', {
+        method: 'POST',
+        body: fd,
+      });
+    },
+    onSuccess: (data) => {
+      setSignatureFile(null);
+      if (signatureInputRef.current) signatureInputRef.current.value = '';
+      setSignatureError(null);
+      setUploadedSigUrl(data.user.doctorProfile?.signatureUrl ?? null);
+      qc.setQueryData(['auth', 'me'], data.user);
+      toast.success(t('doctor.signatureUploaded'));
+    },
+    onError: (err: Error) => {
+      setSignatureError(err.message);
+      toast.error(err.message);
+    },
   });
 
   const openHoldPicker = (visitId: string, location: 'now-seeing' | 'row') => {
@@ -1185,23 +1221,73 @@ export function DoctorPage() {
             <CardTitle>{t('doctor.signatureTitle')}</CardTitle>
             <CardDescription>{t('doctor.signatureDescription')}</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex items-center gap-3 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                checked={allowSig}
-                onChange={(e) => setAllowSig(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-teal-700"
-              />
-              <span>{t('doctor.allowSignatureLabel')}</span>
-            </label>
-            <Button
-              size="sm"
-              disabled={signaturePrefMutation.isPending}
-              onClick={() => signaturePrefMutation.mutate(allowSig)}
-            >
-              {t('doctor.saveSignaturePref')}
-            </Button>
+          <CardContent className="space-y-4">
+            {signatureError && (
+              <Alert variant="error" role="alert">
+                {signatureError}
+              </Alert>
+            )}
+
+            <div className="flex flex-col gap-4 rounded-md border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-2">
+                <Label htmlFor="doctor-signature-file" className="text-xs">
+                  {t('doctor.signatureUploadLabel')}
+                </Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    ref={signatureInputRef}
+                    id="doctor-signature-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      setSignatureFile(e.target.files?.[0] ?? null);
+                      setSignatureError(null);
+                    }}
+                    className="max-w-xs text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!signatureFile || uploadSignatureMutation.isPending}
+                    onClick={() => uploadSignatureMutation.mutate()}
+                  >
+                    {t('doctor.signatureUploadBtn')}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                {uploadedSigUrl || user?.doctorProfile?.signatureUrl ? (
+                  <img
+                    src={(uploadedSigUrl || user?.doctorProfile?.signatureUrl)!}
+                    alt="Doctor signature preview"
+                    className="h-14 max-w-[180px] rounded border border-slate-200 bg-white object-contain p-1.5"
+                  />
+                ) : (
+                  <span className="text-xs text-slate-500">{t('doctor.signatureNone')}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <label className="flex items-center gap-3 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={allowSig}
+                  onChange={(e) => setAllowSigDraft(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                />
+                <span>{t('doctor.allowSignatureLabel')}</span>
+              </label>
+              <Button
+                size="sm"
+                disabled={signaturePrefMutation.isPending}
+                onClick={() => signaturePrefMutation.mutate(allowSig)}
+              >
+                {t('doctor.saveSignaturePref')}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

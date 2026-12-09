@@ -414,6 +414,8 @@ interface RawTreatmentPlanDoc {
 interface RawInvoiceDoc {
   _id: Types.ObjectId;
   patientId: Types.ObjectId;
+  kind?: 'invoice' | 'credit_note';
+  creditNoteForInvoiceId?: Types.ObjectId;
   status?: string;
   totalPaise?: number;
 }
@@ -481,7 +483,13 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
         isDeleted: { $ne: true },
         status: { $in: ['draft', 'finalized'] },
       })
-      .project<RawInvoiceDoc>({ _id: 1, patientId: 1, totalPaise: 1 })
+      .project<RawInvoiceDoc>({
+        _id: 1,
+        patientId: 1,
+        kind: 1,
+        creditNoteForInvoiceId: 1,
+        totalPaise: 1,
+      })
       .toArray(),
     db
       .collection<RawPaymentDoc>('payments')
@@ -500,8 +508,15 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
     doctorIds.length > 0 ? await User.find({ _id: { $in: doctorIds } }).select('name') : [];
   const doctorNameMap = new Map(doctors.map((d) => [d.id, d.name]));
 
+  const creditedInvoiceIds = new Set<string>(
+    invoices
+      .filter((inv) => inv.kind === 'credit_note' && inv.creditNoteForInvoiceId)
+      .map((inv) => String(inv.creditNoteForInvoiceId)),
+  );
+
   const activeInvoicesById = new Map<string, { patientId: string; totalPaise: number }>();
   for (const inv of invoices) {
+    if (inv.kind === 'credit_note' || creditedInvoiceIds.has(String(inv._id))) continue;
     activeInvoicesById.set(String(inv._id), {
       patientId: String(inv.patientId),
       totalPaise: inv.totalPaise ?? 0,
@@ -715,7 +730,7 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
         isDeleted: { $ne: true },
         status: { $in: ['draft', 'finalized'] },
       })
-      .project<RawInvoiceDoc>({ _id: 1, totalPaise: 1 })
+      .project<RawInvoiceDoc>({ _id: 1, kind: 1, creditNoteForInvoiceId: 1, totalPaise: 1 })
       .toArray(),
     db
       .collection<RawPaymentDoc>('payments')
@@ -766,26 +781,48 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
       }
     : null;
 
-  const activeInvoiceMap = new Map(invoices.map((inv) => [String(inv._id), inv.totalPaise ?? 0]));
+  const creditedIds = new Set<string>(
+    invoices
+      .filter((inv) => inv.kind === 'credit_note' && inv.creditNoteForInvoiceId)
+      .map((inv) => String(inv.creditNoteForInvoiceId)),
+  );
+
+  const activeInvoiceMap = new Map<string, number>();
+  let billedPaise = 0;
+  for (const inv of invoices) {
+    if (inv.kind === 'credit_note') {
+      billedPaise -= inv.totalPaise ?? 0;
+      continue;
+    }
+    billedPaise += inv.totalPaise ?? 0;
+    if (!creditedIds.has(String(inv._id))) {
+      activeInvoiceMap.set(String(inv._id), inv.totalPaise ?? 0);
+    }
+  }
+  billedPaise = Math.max(0, billedPaise);
+
+  const nonCancelledInvoiceIds = new Set(invoices.map((i) => String(i._id)));
   const paidByInvoice = new Map<string, number>();
   let unlinkedPaidPaise = 0;
 
   for (const pay of payments) {
     if (pay.invoiceId) {
       const invId = String(pay.invoiceId);
-      if (!activeInvoiceMap.has(invId)) continue;
+      if (!nonCancelledInvoiceIds.has(invId)) continue;
       paidByInvoice.set(invId, (paidByInvoice.get(invId) ?? 0) + (pay.amountPaise ?? 0));
     } else {
       unlinkedPaidPaise += pay.amountPaise ?? 0;
     }
   }
 
-  const billedPaise = invoices.reduce((sum, inv) => sum + (inv.totalPaise ?? 0), 0);
   let linkedPaidPaise = 0;
+  for (const paid of paidByInvoice.values()) {
+    linkedPaidPaise += paid;
+  }
+  linkedPaidPaise = Math.max(0, linkedPaidPaise);
   let invOutstandingPaise = 0;
   for (const [invId, totalPaise] of activeInvoiceMap.entries()) {
     const invPaid = Math.max(0, paidByInvoice.get(invId) ?? 0);
-    linkedPaidPaise += invPaid;
     invOutstandingPaise += Math.max(0, totalPaise - invPaid);
   }
   const safeUnlinkedPaid = Math.max(0, unlinkedPaidPaise);

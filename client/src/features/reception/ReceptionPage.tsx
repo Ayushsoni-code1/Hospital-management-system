@@ -26,6 +26,7 @@ import type {
 import { PatientAttachmentsPanel } from '../patients/PatientAttachmentsPanel';
 import { PatientProfilePanel } from '../patients/PatientProfilePanel';
 import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
+import { ReceptionBillsPanel } from '../billing/ReceptionBillsPanel';
 import { ReceptionPaymentsPanel } from '../billing/ReceptionPaymentsPanel';
 import { ReceptionQueueBoard } from '../visits/ReceptionQueueBoard';
 
@@ -122,13 +123,19 @@ export function ReceptionPage() {
     enabled: Boolean(selectedPatientId),
   });
 
-  const selectPatient = (patientId: string, nextTab: ReceptionTab = 'profile') => {
-    setSearchParams({ patientId, tab: nextTab });
+  const selectPatient = (
+    patientId: string,
+    nextTab: ReceptionTab = 'profile',
+    invoiceId?: string,
+  ) => {
+    const params: Record<string, string> = { patientId, tab: nextTab };
+    if (invoiceId) params.invoiceId = invoiceId;
+    setSearchParams(params);
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">{t('reception.title')}</h1>
           <p className="text-xs text-slate-600">{t('reception.subtitle')}</p>
@@ -137,8 +144,8 @@ export function ReceptionPage() {
       </div>
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        {/* Left pane: Search + Live Queue placeholder */}
-        <div className="w-full shrink-0 space-y-4 lg:w-96">
+        {/* Left pane: Search + Live Queue */}
+        <div className="no-print w-full shrink-0 space-y-4 lg:w-96">
           <Card>
             <CardHeader className="py-3">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -250,7 +257,7 @@ export function ReceptionPage() {
           <div
             role="tablist"
             aria-label="Patient workspace tabs"
-            className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
+            className="no-print flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
           >
             {(
               [
@@ -336,18 +343,30 @@ export function ReceptionPage() {
             <ReceptionPaymentsPanel
               selectedPatient={detailQuery.data?.patient ?? null}
               onSelectPatient={(id) => selectPatient(id, 'payments')}
+              onOpenBillTab={(invoiceId) => {
+                if (selectedPatientId) {
+                  selectPatient(selectedPatientId, 'bill', invoiceId);
+                }
+              }}
             />
           )}
 
           {activeTab === 'bill' && (
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('reception.tabs.bill')}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Alert variant="info">{t('reception.comingInPhase')}</Alert>
-              </CardContent>
-            </Card>
+            <ReceptionBillsPanel
+              key={selectedPatientId ?? 'none'}
+              selectedPatient={detailQuery.data?.patient ?? null}
+              initialInvoiceId={searchParams.get('invoiceId')}
+              onSelectPatient={(id, invoiceId) => selectPatient(id, 'bill', invoiceId)}
+              onSelectInvoice={(invoiceId) => {
+                if (selectedPatientId) {
+                  setSearchParams({
+                    patientId: selectedPatientId,
+                    tab: 'bill',
+                    invoiceId,
+                  });
+                }
+              }}
+            />
           )}
         </div>
       </div>

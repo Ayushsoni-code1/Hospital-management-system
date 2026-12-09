@@ -9,6 +9,7 @@ import { getDefaultRouteForRoles, useAuth } from './features/auth/authContextSto
 import { AuthProvider } from './features/auth/AuthProvider';
 import { LoginPage } from './features/auth/LoginPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { VerifyInvoicePage } from './features/billing/VerifyInvoicePage';
 import { DoctorPage } from './features/doctor/DoctorPage';
 import { AppShell } from './features/layout/AppShell';
 import { ReceptionPage } from './features/reception/ReceptionPage';
@@ -30,6 +31,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify/:token" element={<VerifyInvoicePage />} />
 
       <Route
         path="/reception"

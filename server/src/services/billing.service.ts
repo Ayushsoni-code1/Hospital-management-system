@@ -1,5 +1,8 @@
+import crypto from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
+import QRCode from 'qrcode';
 import { withTransaction } from '../config/db.js';
+import { env } from '../config/env.js';
 import type { AuthPrincipal } from '../config/roles.js';
 import { ClinicSettings } from '../models/ClinicSettings.js';
 import { Counter, nextSequence } from '../models/Counter.js';
@@ -9,7 +12,13 @@ import {
   type InstallmentItemStatus,
   type InstallmentPlanDocument,
 } from '../models/InstallmentPlan.js';
-import { Invoice, type InvoiceDocument, type InvoiceStatus } from '../models/Invoice.js';
+import {
+  Invoice,
+  type InvoiceDocument,
+  type InvoiceFrozenSnapshot,
+  type InvoiceKind,
+  type InvoiceStatus,
+} from '../models/Invoice.js';
 import {
   Payment,
   type PaymentDocument,
@@ -24,17 +33,29 @@ import { Visit } from '../models/Visit.js';
 import { markSoftDeleted } from '../models/plugins/softDelete.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { computeInvoiceTotals, formatINR, type InvoiceItemInput } from '../utils/money.js';
+import {
+  computeInvoiceTotals,
+  formatINR,
+  paiseToIndianWords,
+  type InvoiceItemInput,
+} from '../utils/money.js';
 import {
   addISTDays,
   addISTMonths,
   diffISTDays,
+  formatDateDDMMYYYY,
   getFinancialYear,
   getISTDateKey,
   istDateKeyToDate,
 } from '../utils/time.js';
 import { recordAudit } from './audit.service.js';
-import { generatePaymentReceiptPdf, type ReceiptPdfInput } from './pdf.service.js';
+import { computeDisplayAgeYears } from './patient.service.js';
+import {
+  generateInvoicePdf,
+  generatePaymentReceiptPdf,
+  type InvoicePdfInput,
+  type ReceiptPdfInput,
+} from './pdf.service.js';
 import { ensureDefaultClinicSettings } from './seed.service.js';
 import {
   createSignedReadUrl,
@@ -55,8 +76,36 @@ export interface SerializedInvoiceItem {
   amountPaise: number;
 }
 
+export interface SerializedInvoiceSnapshot {
+  clinic: {
+    name: string;
+    address: string;
+    phone: string;
+    registrationNo: string;
+    gstin: string;
+    logoUrl: string | null;
+    stampUrl: string | null;
+  };
+  doctor: {
+    id: string;
+    name: string;
+    speciality: string;
+    registrationNo: string;
+    signatureUrl: string | null;
+    allowSignatureOnBills: boolean;
+  } | null;
+  patient: {
+    name: string;
+    uhid: string;
+    ageYears: number | null;
+    gender: string;
+    mobile: string;
+  };
+}
+
 export interface SerializedInvoice {
   id: string;
+  kind: InvoiceKind;
   invoiceNo: string | null;
   invoiceRef: string;
   financialYear: string;
@@ -70,22 +119,37 @@ export interface SerializedInvoice {
   discountPaise: number;
   taxPaise: number;
   totalPaise: number;
+  totalInWords: string;
   paidPaise: number;
   balancePaise: number;
   paymentStatus: PaymentLabelStatus;
   notes: string;
   status: InvoiceStatus;
   finalizedAt: string | null;
+  verificationToken: string | null;
+  pdfPrintCount: number;
   hasInstallmentPlan: boolean;
+  hasCreditNote: boolean;
+  creditNoteId: string | null;
+  creditNoteNo: string | null;
+  creditNoteForInvoiceId: string | null;
+  creditNoteForInvoiceNo: string | null;
+  creditNoteReason: string;
+  replacesInvoiceId: string | null;
+  snapshot: SerializedInvoiceSnapshot | null;
   patient: {
     id: string;
     uhid: string;
     name: string;
     mobile: string;
+    ageYears: number | null;
+    gender: string;
   };
   doctor: {
     id: string;
     name: string;
+    registrationNo: string;
+    allowSignatureOnBills: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -243,6 +307,46 @@ export async function reconcileInstallmentPlanForInvoice(
   return plan;
 }
 
+function serializeFrozenSnapshot(
+  snapshot: InvoiceFrozenSnapshot | undefined,
+): SerializedInvoiceSnapshot | null {
+  if (!snapshot) return null;
+  const allowSig = Boolean(snapshot.doctor?.allowSignatureOnBills);
+  return {
+    clinic: {
+      name: snapshot.clinic.name,
+      address: snapshot.clinic.address ?? '',
+      phone: snapshot.clinic.phone ?? '',
+      registrationNo: snapshot.clinic.registrationNo ?? '',
+      gstin: snapshot.clinic.gstin ?? '',
+      logoUrl: snapshot.clinic.logoKey ? createSignedReadUrl(snapshot.clinic.logoKey, 300) : null,
+      stampUrl: snapshot.clinic.stampKey
+        ? createSignedReadUrl(snapshot.clinic.stampKey, 300)
+        : null,
+    },
+    doctor: snapshot.doctor
+      ? {
+          id: String(snapshot.doctor.id),
+          name: snapshot.doctor.name,
+          speciality: snapshot.doctor.speciality ?? '',
+          registrationNo: snapshot.doctor.registrationNo ?? '',
+          signatureUrl:
+            allowSig && snapshot.doctor.signatureKey
+              ? createSignedReadUrl(snapshot.doctor.signatureKey, 300)
+              : null,
+          allowSignatureOnBills: allowSig,
+        }
+      : null,
+    patient: {
+      name: snapshot.patient.name,
+      uhid: snapshot.patient.uhid,
+      ageYears: snapshot.patient.ageYears ?? null,
+      gender: snapshot.patient.gender,
+      mobile: snapshot.patient.mobile,
+    },
+  };
+}
+
 export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<SerializedInvoice[]> {
   if (invoices.length === 0) return [];
 
@@ -253,22 +357,39 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
   const doctorIds = Array.from(
     new Set(invoices.map((i) => (i.doctorId ? String(i.doctorId) : '')).filter(Boolean)),
   ).map((id) => new mongoose.Types.ObjectId(id));
+  const creditSourceIds = Array.from(
+    new Set(
+      invoices
+        .map((i) => (i.creditNoteForInvoiceId ? String(i.creditNoteForInvoiceId) : ''))
+        .filter(Boolean),
+    ),
+  ).map((id) => new mongoose.Types.ObjectId(id));
 
-  const [patients, doctors, paymentSums, plans] = await Promise.all([
-    Patient.find({ _id: { $in: patientIds } })
-      .setOptions({ includeDeleted: true })
-      .select('uhid name mobile'),
-    doctorIds.length > 0
-      ? User.find({ _id: { $in: doctorIds } })
-          .setOptions({ includeDeleted: true })
-          .select('name')
-      : Promise.resolve([]),
-    Payment.aggregate<{ _id: Types.ObjectId; paidPaise: number }>([
-      { $match: { invoiceId: { $in: invoiceIds }, isDeleted: { $ne: true } } },
-      { $group: { _id: '$invoiceId', paidPaise: { $sum: '$amountPaise' } } },
-    ]),
-    InstallmentPlan.find({ invoiceId: { $in: invoiceIds } }).select('invoiceId'),
-  ]);
+  const [patients, doctors, paymentSums, plans, linkedCreditNotes, creditSourceInvoices] =
+    await Promise.all([
+      Patient.find({ _id: { $in: patientIds } })
+        .setOptions({ includeDeleted: true })
+        .select('uhid name mobile dob ageYears gender'),
+      doctorIds.length > 0
+        ? User.find({ _id: { $in: doctorIds } })
+            .setOptions({ includeDeleted: true })
+            .select('name doctorProfile')
+        : Promise.resolve([]),
+      Payment.aggregate<{ _id: Types.ObjectId; paidPaise: number }>([
+        { $match: { invoiceId: { $in: invoiceIds }, isDeleted: { $ne: true } } },
+        { $group: { _id: '$invoiceId', paidPaise: { $sum: '$amountPaise' } } },
+      ]),
+      InstallmentPlan.find({ invoiceId: { $in: invoiceIds } }).select('invoiceId'),
+      Invoice.find({
+        kind: 'credit_note',
+        creditNoteForInvoiceId: { $in: invoiceIds },
+      }).select('invoiceNo creditNoteForInvoiceId'),
+      creditSourceIds.length > 0
+        ? Invoice.find({ _id: { $in: creditSourceIds } })
+            .setOptions({ includeDeleted: true })
+            .select('invoiceNo')
+        : Promise.resolve([]),
+    ]);
 
   const patientMap = new Map<string, PatientDocument>(patients.map((p) => [p.id, p]));
   const doctorMap = new Map<string, UserDocument>(doctors.map((d) => [d.id, d]));
@@ -276,21 +397,38 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
     paymentSums.map((row) => [String(row._id), row.paidPaise]),
   );
   const planSet = new Set<string>(plans.map((p) => String(p.invoiceId)));
+  const creditNoteByOrigMap = new Map<string, { id: string; invoiceNo: string | null }>(
+    linkedCreditNotes.map((cn) => [
+      String(cn.creditNoteForInvoiceId),
+      { id: cn.id, invoiceNo: cn.invoiceNo ?? null },
+    ]),
+  );
+  const origInvoiceMap = new Map<string, string | null>(
+    creditSourceInvoices.map((orig) => [orig.id, orig.invoiceNo ?? null]),
+  );
 
   return invoices.map((inv) => {
     const pid = String(inv.patientId);
     const patient = patientMap.get(pid);
     const doctor = inv.doctorId ? doctorMap.get(String(inv.doctorId)) : undefined;
+    const kind: InvoiceKind = inv.kind ?? 'invoice';
+    const linkedCn = creditNoteByOrigMap.get(inv.id);
+    const hasCreditNote = Boolean(linkedCn);
     const paidPaise = Math.max(0, paidMap.get(inv.id) ?? 0);
-    const balancePaise = Math.max(0, inv.totalPaise - paidPaise);
+    const balancePaise =
+      kind === 'credit_note' || hasCreditNote ? 0 : Math.max(0, inv.totalPaise - paidPaise);
     const paymentStatus: PaymentLabelStatus =
-      inv.totalPaise > 0 && balancePaise === 0 ? 'PAID' : paidPaise > 0 ? 'PARTLY PAID' : 'DUE';
+      balancePaise === 0 ? 'PAID' : paidPaise > 0 ? 'PARTLY PAID' : 'DUE';
     const lineDiscountSum = inv.items.reduce((sum, item) => sum + item.discountPaise, 0);
     const invoiceDiscountPaise =
       inv.invoiceDiscountPaise ?? Math.max(0, inv.discountPaise - lineDiscountSum);
+    const serializedSnapshot = serializeFrozenSnapshot(inv.snapshot);
+
+    const liveAgeYears = patient ? computeDisplayAgeYears(patient.dob, patient.ageYears) : null;
 
     return {
       id: inv.id,
+      kind,
       invoiceNo: inv.invoiceNo ?? null,
       invoiceRef: buildInvoiceRef(inv),
       financialYear: inv.financialYear,
@@ -313,20 +451,51 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
       discountPaise: inv.discountPaise,
       taxPaise: inv.taxPaise,
       totalPaise: inv.totalPaise,
+      totalInWords: paiseToIndianWords(inv.totalPaise),
       paidPaise,
       balancePaise,
       paymentStatus,
       notes: inv.notes ?? '',
       status: inv.status,
       finalizedAt: inv.finalizedAt ? inv.finalizedAt.toISOString() : null,
+      verificationToken: inv.verificationToken ?? null,
+      pdfPrintCount: inv.pdfPrintCount ?? 0,
       hasInstallmentPlan: planSet.has(inv.id),
+      hasCreditNote,
+      creditNoteId: linkedCn?.id ?? null,
+      creditNoteNo: linkedCn?.invoiceNo ?? null,
+      creditNoteForInvoiceId: inv.creditNoteForInvoiceId
+        ? String(inv.creditNoteForInvoiceId)
+        : null,
+      creditNoteForInvoiceNo: inv.creditNoteForInvoiceId
+        ? (origInvoiceMap.get(String(inv.creditNoteForInvoiceId)) ?? null)
+        : null,
+      creditNoteReason: inv.creditNoteReason ?? '',
+      replacesInvoiceId: inv.replacesInvoiceId ? String(inv.replacesInvoiceId) : null,
+      snapshot: serializedSnapshot,
       patient: {
         id: pid,
-        uhid: patient?.uhid ?? '',
-        name: patient?.name ?? 'Unknown Patient',
-        mobile: patient?.mobile ?? '',
+        uhid: serializedSnapshot?.patient.uhid ?? patient?.uhid ?? '',
+        name: serializedSnapshot?.patient.name ?? patient?.name ?? 'Unknown Patient',
+        mobile: serializedSnapshot?.patient.mobile ?? patient?.mobile ?? '',
+        ageYears: serializedSnapshot ? serializedSnapshot.patient.ageYears : liveAgeYears,
+        gender: serializedSnapshot?.patient.gender ?? patient?.gender ?? '',
       },
-      doctor: doctor ? { id: doctor.id, name: doctor.name } : null,
+      doctor: serializedSnapshot?.doctor
+        ? {
+            id: serializedSnapshot.doctor.id,
+            name: serializedSnapshot.doctor.name,
+            registrationNo: serializedSnapshot.doctor.registrationNo,
+            allowSignatureOnBills: serializedSnapshot.doctor.allowSignatureOnBills,
+          }
+        : doctor
+          ? {
+              id: doctor.id,
+              name: doctor.name,
+              registrationNo: doctor.doctorProfile?.registrationNo ?? '',
+              allowSignatureOnBills: Boolean(doctor.doctorProfile?.allowSignatureOnBills),
+            }
+          : null,
       createdAt: inv.createdAt.toISOString(),
       updatedAt: inv.updatedAt.toISOString(),
     };
@@ -810,14 +979,51 @@ export async function listInvoices(query: {
   };
 }
 
-export async function getInvoiceById(invoiceId: string) {
+function buildVerificationUrl(token: string, originOverride?: string): string {
+  const baseOrigin = (originOverride || env.CLIENT_ORIGINS[0] || 'http://localhost:5174').replace(
+    /\/+$/,
+    '',
+  );
+  return `${baseOrigin}/verify/${token}`;
+}
+
+async function generateQrAssets(
+  token: string | undefined,
+  originOverride?: string,
+): Promise<{ verificationUrl?: string; qrDataUri?: string; qrBuffer?: Buffer }> {
+  if (!token) return {};
+  const verificationUrl = buildVerificationUrl(token, originOverride);
+  const [qrDataUri, qrBuffer] = await Promise.all([
+    QRCode.toDataURL(verificationUrl, { margin: 1, width: 140 }),
+    QRCode.toBuffer(verificationUrl, { margin: 1, width: 140 }),
+  ]);
+  return { verificationUrl, qrDataUri, qrBuffer };
+}
+
+async function loadImageAsset(
+  storageKey: string | undefined,
+): Promise<{ dataUri: string; buffer: Buffer } | null> {
+  if (!storageKey) return null;
+  try {
+    const stored = await readStoredObject(storageKey);
+    return {
+      dataUri: `data:${stored.mime};base64,${stored.buffer.toString('base64')}`,
+      buffer: stored.buffer,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function getInvoiceById(invoiceId: string, originOverride?: string) {
   const invoice = await Invoice.findById(invoiceId);
   if (!invoice) {
     throw new NotFoundError('Invoice not found');
   }
-  const [payments, plan] = await Promise.all([
+  const [payments, plan, qrAssets] = await Promise.all([
     Payment.find({ invoiceId: invoice._id }).sort({ paidAt: 1, createdAt: 1 }),
     InstallmentPlan.findOne({ invoiceId: invoice._id }),
+    generateQrAssets(invoice.verificationToken, originOverride),
   ]);
 
   const [serializedInv] = await serializeInvoices([invoice]);
@@ -828,6 +1034,8 @@ export async function getInvoiceById(invoiceId: string) {
     invoice: serializedInv!,
     payments: serializedPayments,
     installmentPlan: serializedPlan,
+    verificationPath: invoice.verificationToken ? `/verify/${invoice.verificationToken}` : null,
+    qrDataUrl: qrAssets.qrDataUri ?? null,
   };
 }
 
@@ -970,6 +1178,25 @@ export async function recordPayment(
         'Cannot record payment on a cancelled invoice',
         undefined,
         'INVOICE_CANCELLED',
+      );
+    }
+    if (invoice.kind === 'credit_note') {
+      throw new ConflictError(
+        'Cannot record payment against a credit note',
+        undefined,
+        'CREDIT_NOTE_NO_PAYMENT',
+      );
+    }
+    const existingCreditNote = await Invoice.findOne(
+      { kind: 'credit_note', creditNoteForInvoiceId: invoice._id },
+      { _id: 1 },
+      { session },
+    );
+    if (existingCreditNote) {
+      throw new ConflictError(
+        'Cannot record payment on an invoice that has been credited',
+        undefined,
+        'INVOICE_CREDITED',
       );
     }
 
@@ -1122,6 +1349,25 @@ export async function createInstallmentPlan(
         'Cannot create installment plan on a cancelled invoice',
         undefined,
         'INVOICE_CANCELLED',
+      );
+    }
+    if (invoice.kind === 'credit_note') {
+      throw new ConflictError(
+        'Cannot create installment plan on a credit note',
+        undefined,
+        'CREDIT_NOTE_NO_PAYMENT',
+      );
+    }
+    const existingCreditNote = await Invoice.findOne(
+      { kind: 'credit_note', creditNoteForInvoiceId: invoice._id },
+      { _id: 1 },
+      { session },
+    );
+    if (existingCreditNote) {
+      throw new ConflictError(
+        'Cannot create installment plan on an invoice that has been credited',
+        undefined,
+        'INVOICE_CREDITED',
       );
     }
     if (invoice.totalPaise <= 0) {
@@ -1604,7 +1850,9 @@ export async function getPaymentsSummary(dateIST?: string) {
 
   const [todayPayments, activeInvoices, allPayments, pendingReversalCount] = await Promise.all([
     Payment.find({ paidDateIST: targetDateIST }).select('amountPaise mode'),
-    Invoice.find({ status: { $in: ['draft', 'finalized'] } }).select('_id totalPaise'),
+    Invoice.find({ status: { $in: ['draft', 'finalized'] } }).select(
+      '_id kind creditNoteForInvoiceId totalPaise',
+    ),
     Payment.aggregate<{ _id: Types.ObjectId; paidPaise: number }>([
       { $match: { isDeleted: { $ne: true } } },
       { $group: { _id: '$invoiceId', paidPaise: { $sum: '$amountPaise' } } },
@@ -1631,11 +1879,18 @@ export async function getPaymentsSummary(dateIST?: string) {
     else todayReversalCount += 1;
   }
 
+  const creditedIds = new Set<string>(
+    activeInvoices
+      .filter((inv) => inv.kind === 'credit_note' && inv.creditNoteForInvoiceId)
+      .map((inv) => String(inv.creditNoteForInvoiceId)),
+  );
+
   const paidByInvoice = new Map<string, number>(
     allPayments.map((r) => [String(r._id), r.paidPaise]),
   );
   let totalOutstandingPaise = 0;
   for (const inv of activeInvoices) {
+    if (inv.kind === 'credit_note' || creditedIds.has(inv.id)) continue;
     const paid = Math.max(0, paidByInvoice.get(inv.id) ?? 0);
     totalOutstandingPaise += Math.max(0, inv.totalPaise - paid);
   }
@@ -1669,12 +1924,23 @@ export async function getOverdueInstallments(referenceDate: Date = new Date()): 
     (id) => new mongoose.Types.ObjectId(id),
   );
 
-  const [invoices, patients] = await Promise.all([
-    Invoice.find({ _id: { $in: invoiceIds }, status: { $ne: 'cancelled' } }).select('invoiceNo'),
+  const [invoices, creditNotes, patients] = await Promise.all([
+    Invoice.find({ _id: { $in: invoiceIds }, status: { $ne: 'cancelled' } }).select(
+      'invoiceNo kind',
+    ),
+    Invoice.find({
+      kind: 'credit_note',
+      creditNoteForInvoiceId: { $in: invoiceIds },
+    }).select('creditNoteForInvoiceId'),
     Patient.find({ _id: { $in: patientIds } }).select('name uhid mobile'),
   ]);
 
-  const invoiceMap = new Map(invoices.map((i) => [i.id, i]));
+  const creditedSet = new Set(creditNotes.map((cn) => String(cn.creditNoteForInvoiceId)));
+  const invoiceMap = new Map(
+    invoices
+      .filter((i) => i.kind !== 'credit_note' && !creditedSet.has(i.id))
+      .map((i) => [i.id, i]),
+  );
   const patientMap = new Map(patients.map((p) => [p.id, p]));
 
   const items: OverdueInstallmentEntry[] = [];
@@ -1708,4 +1974,664 @@ export async function getOverdueInstallments(referenceDate: Date = new Date()): 
 
   items.sort((a, b) => b.daysOverdue - a.daysOverdue || a.sequence - b.sequence);
   return { dateIST: todayIST, items };
+}
+
+async function buildFrozenSnapshot(
+  invoice: InvoiceDocument,
+  session: ClientSession,
+): Promise<InvoiceFrozenSnapshot> {
+  const [settings, patient, doctor] = await Promise.all([
+    ClinicSettings.findOne({ singletonKey: 'default' }, null, { session }),
+    Patient.findById(invoice.patientId, null, { session }).setOptions({ includeDeleted: true }),
+    invoice.doctorId
+      ? User.findById(invoice.doctorId, null, { session }).setOptions({ includeDeleted: true })
+      : Promise.resolve(null),
+  ]);
+
+  if (!patient) {
+    throw new NotFoundError('Patient linked to invoice not found');
+  }
+
+  const ageYears = computeDisplayAgeYears(patient.dob, patient.ageYears);
+
+  return {
+    clinic: {
+      name: settings?.name || 'Arogya Outpatient Clinic',
+      address: settings?.address ?? '',
+      phone: settings?.phone ?? '',
+      registrationNo: settings?.registrationNo ?? '',
+      gstin: settings?.gstin || undefined,
+      logoKey: settings?.logoKey || undefined,
+      stampKey: settings?.stampKey || undefined,
+    },
+    ...(doctor
+      ? {
+          doctor: {
+            id: doctor._id,
+            name: doctor.name,
+            speciality: doctor.doctorProfile?.speciality || undefined,
+            registrationNo: doctor.doctorProfile?.registrationNo || undefined,
+            signatureKey: doctor.doctorProfile?.signatureKey || undefined,
+            allowSignatureOnBills: Boolean(doctor.doctorProfile?.allowSignatureOnBills),
+          },
+        }
+      : {}),
+    patient: {
+      name: patient.name,
+      uhid: patient.uhid,
+      ...(ageYears !== null ? { ageYears } : {}),
+      gender: patient.gender,
+      mobile: patient.mobile,
+    },
+  };
+}
+
+export async function finalizeInvoice(
+  invoiceId: string,
+  actor: AuthPrincipal,
+  auditMeta: { ip: string; userAgent?: string },
+  originOverride?: string,
+): Promise<{
+  invoice: SerializedInvoice;
+  verificationPath: string;
+  qrDataUrl: string;
+}> {
+  const now = new Date();
+  const fy = getFinancialYear(now);
+  const invoiceCounterKey = `invoice:${fy}`;
+  const payLockKey = `invoice_pay_lock:${invoiceId}`;
+
+  await ensureDefaultClinicSettings();
+  await Promise.all([ensureCounterDoc(invoiceCounterKey), ensureCounterDoc(payLockKey)]);
+
+  const finalized = await withTransaction(async (session) => {
+    await nextSequence(payLockKey, session);
+
+    const invoice = await Invoice.findById(invoiceId, null, { session });
+    if (!invoice) {
+      throw new NotFoundError('Invoice not found');
+    }
+    if (invoice.kind === 'credit_note') {
+      throw new ConflictError(
+        'Credit notes are already issued in finalized state',
+        undefined,
+        'INVOICE_LOCKED',
+      );
+    }
+    if (invoice.status !== 'draft') {
+      throw new ConflictError(
+        `Invoice is already ${invoice.status} and cannot be finalized again`,
+        undefined,
+        'INVOICE_LOCKED',
+      );
+    }
+
+    const settings = await ClinicSettings.findOne({ singletonKey: 'default' }, null, { session });
+    const prefix = settings?.invoicePrefix || 'INV';
+    const seq = await nextSequence(invoiceCounterKey, session);
+    const invoiceNo = `${prefix}/${fy}/${String(seq).padStart(4, '0')}`;
+    const verificationToken = crypto.randomBytes(24).toString('base64url');
+    const snapshot = await buildFrozenSnapshot(invoice, session);
+
+    invoice.financialYear = fy;
+    invoice.invoiceNo = invoiceNo;
+    invoice.status = 'finalized';
+    invoice.finalizedAt = now;
+    invoice.finalizedBy = new mongoose.Types.ObjectId(actor.id);
+    invoice.verificationToken = verificationToken;
+    invoice.snapshot = snapshot;
+
+    await invoice.save({ session });
+    return invoice;
+  });
+
+  await recordAudit({
+    actorId: actor.id,
+    actorRoles: actor.roles,
+    action: 'invoice.finalize',
+    entity: 'Invoice',
+    entityId: finalized.id,
+    diff: {
+      invoiceNo: finalized.invoiceNo,
+      totalPaise: finalized.totalPaise,
+      financialYear: finalized.financialYear,
+    },
+    ip: auditMeta.ip,
+    userAgent: auditMeta.userAgent,
+  });
+
+  const [[serialized], qrAssets] = await Promise.all([
+    serializeInvoices([finalized]),
+    generateQrAssets(finalized.verificationToken, originOverride),
+  ]);
+
+  return {
+    invoice: serialized!,
+    verificationPath: `/verify/${finalized.verificationToken}`,
+    qrDataUrl: qrAssets.qrDataUri ?? '',
+  };
+}
+
+export async function issueCreditNote(
+  invoiceId: string,
+  input: {
+    reason: string;
+    createReplacement?: boolean;
+    replacementItems?: DraftInvoiceItemInput[];
+    replacementInvoiceDiscountPaise?: number;
+    replacementNotes?: string;
+    replacementDoctorId?: string;
+  },
+  actor: AuthPrincipal,
+  auditMeta: { ip: string; userAgent?: string },
+  originOverride?: string,
+): Promise<{
+  creditNote: SerializedInvoice;
+  originalInvoice: SerializedInvoice;
+  replacementInvoice: SerializedInvoice | null;
+  qrDataUrl: string;
+}> {
+  const reason = input.reason.trim();
+  if (reason.length < 3) {
+    throw new BadRequestError('Credit note reason must be at least 3 characters');
+  }
+
+  let replacementComputed: ReturnType<typeof computeInvoiceTotals> | null = null;
+  if (input.replacementItems) {
+    const resolvedItems = await resolveLineItemsWithCatalog(input.replacementItems);
+    replacementComputed = computeInvoiceTotals(
+      resolvedItems,
+      input.replacementInvoiceDiscountPaise ?? 0,
+    );
+  }
+
+  if (input.replacementDoctorId) {
+    const docUser = await User.findById(input.replacementDoctorId).select('_id roles');
+    if (!docUser || !docUser.roles.includes('doctor')) {
+      throw new NotFoundError('Replacement doctor not found');
+    }
+  }
+
+  const now = new Date();
+  const fy = getFinancialYear(now);
+  const cnCounterKey = `credit_note:${fy}`;
+  const payLockKey = `invoice_pay_lock:${invoiceId}`;
+
+  await ensureDefaultClinicSettings();
+  await Promise.all([ensureCounterDoc(cnCounterKey), ensureCounterDoc(payLockKey)]);
+
+  const shouldCreateReplacement =
+    input.createReplacement ?? Boolean(input.replacementItems && input.replacementItems.length > 0);
+
+  const txResult = await withTransaction(async (session) => {
+    await nextSequence(payLockKey, session);
+
+    const original = await Invoice.findById(invoiceId, null, { session });
+    if (!original) {
+      throw new NotFoundError('Invoice not found');
+    }
+    if (original.kind === 'credit_note') {
+      throw new ConflictError(
+        'Cannot issue a credit note against another credit note',
+        undefined,
+        'CANNOT_CREDIT_CREDIT_NOTE',
+      );
+    }
+    if (original.status !== 'finalized') {
+      throw new ConflictError(
+        'Credit notes can only be issued for finalized invoices',
+        undefined,
+        'INVOICE_NOT_FINALIZED',
+      );
+    }
+
+    const existingCn = await Invoice.findOne(
+      { kind: 'credit_note', creditNoteForInvoiceId: original._id },
+      null,
+      { session },
+    );
+    if (existingCn) {
+      throw new ConflictError(
+        `A credit note (${existingCn.invoiceNo}) has already been issued for this invoice`,
+        { creditNoteId: existingCn.id, creditNoteNo: existingCn.invoiceNo },
+        'CREDIT_NOTE_EXISTS',
+      );
+    }
+
+    const seq = await nextSequence(cnCounterKey, session);
+    const cnNo = `CN/${fy}/${String(seq).padStart(4, '0')}`;
+    const verificationToken = crypto.randomBytes(24).toString('base64url');
+    const snapshot = original.snapshot ?? (await buildFrozenSnapshot(original, session));
+
+    const [creditNote] = await Invoice.create(
+      [
+        {
+          kind: 'credit_note',
+          invoiceNo: cnNo,
+          financialYear: fy,
+          patientId: original.patientId,
+          visitId: original.visitId,
+          planId: original.planId,
+          doctorId: original.doctorId,
+          items: original.items,
+          subtotalPaise: original.subtotalPaise,
+          invoiceDiscountPaise: original.invoiceDiscountPaise,
+          discountPaise: original.discountPaise,
+          taxPaise: original.taxPaise,
+          totalPaise: original.totalPaise,
+          notes: `Credit Note for ${original.invoiceNo ?? original.id}: ${reason}`,
+          status: 'finalized',
+          finalizedAt: now,
+          finalizedBy: new mongoose.Types.ObjectId(actor.id),
+          verificationToken,
+          snapshot,
+          creditNoteForInvoiceId: original._id,
+          creditNoteReason: reason,
+          createdBy: new mongoose.Types.ObjectId(actor.id),
+        },
+      ],
+      { session },
+    );
+
+    let replacementInvoice: InvoiceDocument | null = null;
+    if (shouldCreateReplacement) {
+      const replacementItems = replacementComputed
+        ? replacementComputed.items.map((item) => ({
+            ...(item.serviceId ? { serviceId: new mongoose.Types.ObjectId(item.serviceId) } : {}),
+            description: item.description,
+            quantity: item.quantity,
+            ratePaise: item.ratePaise,
+            discountPaise: item.discountPaise,
+            taxPct: item.taxPct,
+            taxPaise: item.taxPaise,
+            amountPaise: item.amountPaise,
+          }))
+        : original.items;
+
+      const repDoctorId = input.replacementDoctorId
+        ? new mongoose.Types.ObjectId(input.replacementDoctorId)
+        : original.doctorId;
+
+      const repDocs = await Invoice.create(
+        [
+          {
+            kind: 'invoice',
+            financialYear: fy,
+            patientId: original.patientId,
+            visitId: original.visitId,
+            planId: original.planId,
+            doctorId: repDoctorId,
+            items: replacementItems,
+            subtotalPaise: replacementComputed
+              ? replacementComputed.subtotalPaise
+              : original.subtotalPaise,
+            invoiceDiscountPaise: replacementComputed
+              ? (input.replacementInvoiceDiscountPaise ?? 0)
+              : original.invoiceDiscountPaise,
+            discountPaise: replacementComputed
+              ? replacementComputed.discountPaise
+              : original.discountPaise,
+            taxPaise: replacementComputed ? replacementComputed.taxPaise : original.taxPaise,
+            totalPaise: replacementComputed ? replacementComputed.totalPaise : original.totalPaise,
+            notes:
+              input.replacementNotes?.trim() ||
+              `Replacement invoice for ${original.invoiceNo ?? original.id}`,
+            status: 'draft',
+            replacesInvoiceId: original._id,
+            createdBy: new mongoose.Types.ObjectId(actor.id),
+          },
+        ],
+        { session },
+      );
+      replacementInvoice = repDocs[0]!;
+    }
+
+    return { creditNote: creditNote!, original, replacementInvoice };
+  });
+
+  await recordAudit({
+    actorId: actor.id,
+    actorRoles: actor.roles,
+    action: 'invoice.credit_note',
+    entity: 'Invoice',
+    entityId: txResult.creditNote.id,
+    diff: {
+      creditNoteNo: txResult.creditNote.invoiceNo,
+      forInvoiceId: txResult.original.id,
+      forInvoiceNo: txResult.original.invoiceNo,
+      reason,
+      replacementInvoiceId: txResult.replacementInvoice?.id ?? null,
+    },
+    ip: auditMeta.ip,
+    userAgent: auditMeta.userAgent,
+  });
+
+  if (txResult.replacementInvoice) {
+    await recordAudit({
+      actorId: actor.id,
+      actorRoles: actor.roles,
+      action: 'invoice.create',
+      entity: 'Invoice',
+      entityId: txResult.replacementInvoice.id,
+      diff: {
+        replacesInvoiceId: txResult.original.id,
+        totalPaise: txResult.replacementInvoice.totalPaise,
+      },
+      ip: auditMeta.ip,
+      userAgent: auditMeta.userAgent,
+    });
+  }
+
+  const docsToSerialize = txResult.replacementInvoice
+    ? [txResult.creditNote, txResult.original, txResult.replacementInvoice]
+    : [txResult.creditNote, txResult.original];
+
+  const [serializedList, qrAssets] = await Promise.all([
+    serializeInvoices(docsToSerialize),
+    generateQrAssets(txResult.creditNote.verificationToken, originOverride),
+  ]);
+
+  return {
+    creditNote: serializedList[0]!,
+    originalInvoice: serializedList[1]!,
+    replacementInvoice: serializedList[2] ?? null,
+    qrDataUrl: qrAssets.qrDataUri ?? '',
+  };
+}
+
+export async function softDeleteInvoice(
+  invoiceId: string,
+  actor: AuthPrincipal,
+  auditMeta: { ip: string; userAgent?: string },
+): Promise<void> {
+  const invoice = await Invoice.findById(invoiceId);
+  if (!invoice) {
+    throw new NotFoundError('Invoice not found');
+  }
+  if (invoice.status === 'finalized') {
+    throw new ConflictError(
+      'Finalized invoices cannot be deleted; issue a credit note instead',
+      undefined,
+      'INVOICE_LOCKED',
+    );
+  }
+
+  const [paymentCount, planCount] = await Promise.all([
+    Payment.countDocuments({ invoiceId: invoice._id }),
+    InstallmentPlan.countDocuments({ invoiceId: invoice._id }),
+  ]);
+  if (paymentCount > 0) {
+    throw new ConflictError(
+      'Cannot soft-delete an invoice that has recorded payments',
+      undefined,
+      'INVOICE_HAS_PAYMENTS',
+    );
+  }
+  if (planCount > 0) {
+    throw new ConflictError(
+      'Cannot soft-delete an invoice with an active installment plan',
+      undefined,
+      'INVOICE_HAS_INSTALLMENT_PLAN',
+    );
+  }
+
+  await markSoftDeleted(invoice, actor.id);
+
+  await recordAudit({
+    actorId: actor.id,
+    actorRoles: actor.roles,
+    action: 'invoice.soft_delete',
+    entity: 'Invoice',
+    entityId: invoice.id,
+    diff: { invoiceRef: buildInvoiceRef(invoice) },
+    ip: auditMeta.ip,
+    userAgent: auditMeta.userAgent,
+  });
+}
+
+export async function verifyInvoiceByToken(token: string): Promise<{
+  verified: true;
+  kind: InvoiceKind;
+  invoiceNo: string;
+  dateIST: string;
+  finalizedAt: string;
+  totalPaise: number;
+  clinicName: string;
+}> {
+  const invoice = await Invoice.findOne({
+    verificationToken: token,
+    status: 'finalized',
+  }).select('kind invoiceNo finalizedAt createdAt totalPaise snapshot.clinic.name');
+
+  if (!invoice || !invoice.invoiceNo) {
+    throw new NotFoundError('Invoice verification record not found');
+  }
+
+  let clinicName = invoice.snapshot?.clinic?.name;
+  if (!clinicName) {
+    const { settings } = await ensureDefaultClinicSettings();
+    clinicName = settings.name;
+  }
+
+  const issuedAt = invoice.finalizedAt ?? invoice.createdAt;
+  return {
+    verified: true,
+    kind: invoice.kind ?? 'invoice',
+    invoiceNo: invoice.invoiceNo,
+    dateIST: formatDateDDMMYYYY(issuedAt),
+    finalizedAt: issuedAt.toISOString(),
+    totalPaise: invoice.totalPaise,
+    clinicName,
+  };
+}
+
+export async function getInvoicePdfBuffer(
+  invoiceId: string,
+  options?: {
+    duplicate?: boolean;
+    preview?: boolean;
+    originOverride?: string;
+  },
+): Promise<{
+  buffer: Buffer;
+  invoiceNo: string;
+  isDuplicate: boolean;
+  engine: 'puppeteer' | 'pdfkit';
+}> {
+  const invoice = await Invoice.findById(invoiceId);
+  if (!invoice) {
+    throw new NotFoundError('Invoice not found');
+  }
+
+  const [payments, linkedCn, origInv] = await Promise.all([
+    Payment.find({ invoiceId: invoice._id }).sort({ paidAt: 1, createdAt: 1 }),
+    Invoice.findOne({ kind: 'credit_note', creditNoteForInvoiceId: invoice._id }).select(
+      'invoiceNo',
+    ),
+    invoice.creditNoteForInvoiceId
+      ? Invoice.findById(invoice.creditNoteForInvoiceId)
+          .setOptions({ includeDeleted: true })
+          .select('invoiceNo')
+      : Promise.resolve(null),
+  ]);
+
+  let clinicMeta: {
+    name: string;
+    address: string;
+    phone: string;
+    registrationNo: string;
+    gstin?: string;
+    logoKey?: string;
+    stampKey?: string;
+  };
+  let patientMeta: {
+    name: string;
+    uhid: string;
+    ageYears?: number | null;
+    gender: string;
+    mobile: string;
+  };
+  let doctorMeta: {
+    name: string;
+    speciality?: string;
+    registrationNo?: string;
+    signatureKey?: string;
+    allowSignatureOnBills: boolean;
+  } | null;
+
+  if (invoice.snapshot) {
+    clinicMeta = invoice.snapshot.clinic;
+    patientMeta = invoice.snapshot.patient;
+    doctorMeta = invoice.snapshot.doctor ?? null;
+  } else {
+    const [{ settings }, patient, doctor] = await Promise.all([
+      ensureDefaultClinicSettings(),
+      Patient.findById(invoice.patientId).setOptions({ includeDeleted: true }),
+      invoice.doctorId
+        ? User.findById(invoice.doctorId).setOptions({ includeDeleted: true })
+        : Promise.resolve(null),
+    ]);
+    clinicMeta = {
+      name: settings.name,
+      address: settings.address ?? '',
+      phone: settings.phone ?? '',
+      registrationNo: settings.registrationNo ?? '',
+      gstin: settings.gstin || undefined,
+      logoKey: settings.logoKey || undefined,
+      stampKey: settings.stampKey || undefined,
+    };
+    patientMeta = {
+      name: patient?.name ?? 'Patient',
+      uhid: patient?.uhid ?? '',
+      ageYears: patient ? computeDisplayAgeYears(patient.dob, patient.ageYears) : null,
+      gender: patient?.gender ?? '',
+      mobile: patient?.mobile ?? '',
+    };
+    doctorMeta = doctor
+      ? {
+          name: doctor.name,
+          speciality: doctor.doctorProfile?.speciality || undefined,
+          registrationNo: doctor.doctorProfile?.registrationNo || undefined,
+          signatureKey: doctor.doctorProfile?.signatureKey || undefined,
+          allowSignatureOnBills: Boolean(doctor.doctorProfile?.allowSignatureOnBills),
+        }
+      : null;
+  }
+
+  const allowDoctorSig = Boolean(doctorMeta && doctorMeta.allowSignatureOnBills);
+  const [logoAsset, stampAsset, sigAsset, qrAssets] = await Promise.all([
+    loadImageAsset(clinicMeta.logoKey),
+    loadImageAsset(clinicMeta.stampKey),
+    allowDoctorSig ? loadImageAsset(doctorMeta?.signatureKey) : Promise.resolve(null),
+    generateQrAssets(invoice.verificationToken, options?.originOverride),
+  ]);
+
+  const paidPaise = Math.max(
+    0,
+    payments.reduce((sum, p) => sum + p.amountPaise, 0),
+  );
+  const kind: InvoiceKind = invoice.kind ?? 'invoice';
+  const balancePaise =
+    kind === 'credit_note' || Boolean(linkedCn) ? 0 : Math.max(0, invoice.totalPaise - paidPaise);
+  const paymentStatus: PaymentLabelStatus =
+    balancePaise === 0 ? 'PAID' : paidPaise > 0 ? 'PARTLY PAID' : 'DUE';
+
+  const isDuplicate =
+    invoice.status === 'finalized' &&
+    ((invoice.pdfPrintCount ?? 0) >= 1 || Boolean(options?.duplicate));
+
+  const lineDiscountSum = invoice.items.reduce((sum, item) => sum + item.discountPaise, 0);
+  const invoiceDiscountPaise =
+    invoice.invoiceDiscountPaise ?? Math.max(0, invoice.discountPaise - lineDiscountSum);
+  const invoiceNo = buildInvoiceRef(invoice);
+
+  const pdfInput: InvoicePdfInput = {
+    kind,
+    status: invoice.status,
+    isDuplicate,
+    hasCreditNote: Boolean(linkedCn),
+    creditNoteNo: linkedCn?.invoiceNo ?? undefined,
+    invoiceNo,
+    issuedAt: invoice.finalizedAt ?? invoice.createdAt,
+    creditNoteForInvoiceNo: origInv?.invoiceNo ?? undefined,
+    creditNoteReason: invoice.creditNoteReason ?? undefined,
+    clinic: {
+      name: clinicMeta.name,
+      address: clinicMeta.address,
+      phone: clinicMeta.phone,
+      registrationNo: clinicMeta.registrationNo,
+      gstin: clinicMeta.gstin,
+      logoDataUri: logoAsset?.dataUri,
+      logoBuffer: logoAsset?.buffer,
+      stampDataUri: stampAsset?.dataUri,
+      stampBuffer: stampAsset?.buffer,
+    },
+    patient: patientMeta,
+    doctor: doctorMeta
+      ? {
+          name: doctorMeta.name,
+          speciality: doctorMeta.speciality,
+          registrationNo: doctorMeta.registrationNo,
+          signatureDataUri: allowDoctorSig ? sigAsset?.dataUri : undefined,
+          signatureBuffer: allowDoctorSig ? sigAsset?.buffer : undefined,
+          allowSignatureOnBills: allowDoctorSig,
+        }
+      : null,
+    items: invoice.items.map((item) => ({
+      description: item.description,
+      quantity: item.quantity,
+      ratePaise: item.ratePaise,
+      discountPaise: item.discountPaise,
+      taxPct: item.taxPct,
+      taxPaise: item.taxPaise,
+      amountPaise: item.amountPaise,
+    })),
+    subtotalPaise: invoice.subtotalPaise,
+    invoiceDiscountPaise,
+    discountPaise: invoice.discountPaise,
+    taxPaise: invoice.taxPaise,
+    totalPaise: invoice.totalPaise,
+    payments: payments.map((p) => ({
+      receiptNo: p.receiptNo,
+      paidAt: p.paidAt,
+      mode: p.mode,
+      reference: p.reference ?? undefined,
+      amountPaise: p.amountPaise,
+    })),
+    paidPaise,
+    balancePaise,
+    paymentStatus,
+    notes: invoice.notes ?? undefined,
+    verificationUrl: qrAssets.verificationUrl,
+    qrDataUri: qrAssets.qrDataUri,
+    qrBuffer: qrAssets.qrBuffer,
+  };
+
+  const { buffer, engine } = await generateInvoicePdf(pdfInput);
+
+  if (invoice.status === 'finalized' && !options?.preview) {
+    let pdfKey: string | undefined;
+    try {
+      const saved = await saveGeneratedPdfBuffer(buffer);
+      pdfKey = saved.storageKey;
+    } catch (err) {
+      logger.warn('Could not store invoice PDF copy', {
+        invoiceId: invoice.id,
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+    await Invoice.updateOne(
+      { _id: invoice._id },
+      {
+        $inc: { pdfPrintCount: 1 },
+        $set: {
+          lastPrintedAt: new Date(),
+          ...(pdfKey ? { pdfKey } : {}),
+        },
+      },
+      { allowFinalizedPrintMeta: true } as Record<string, unknown>,
+    );
+  }
+
+  return { buffer, invoiceNo, isDuplicate, engine };
 }

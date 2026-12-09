@@ -104,9 +104,11 @@ function addDaysToKey(dateKey: string, days: number): string {
 export function ReceptionPaymentsPanel({
   selectedPatient,
   onSelectPatient,
+  onOpenBillTab,
 }: {
   selectedPatient: PatientRecord | null;
   onSelectPatient: (patientId: string) => void;
+  onOpenBillTab?: (invoiceId: string) => void;
 }) {
   const { t } = useTranslation();
 
@@ -252,13 +254,23 @@ export function ReceptionPaymentsPanel({
       {!selectedPatient ? (
         <Alert variant="info">{t('billing.selectPatientPrompt')}</Alert>
       ) : (
-        <PatientBillingWorkspace key={selectedPatient.id} selectedPatient={selectedPatient} />
+        <PatientBillingWorkspace
+          key={selectedPatient.id}
+          selectedPatient={selectedPatient}
+          onOpenBillTab={onOpenBillTab}
+        />
       )}
     </div>
   );
 }
 
-function PatientBillingWorkspace({ selectedPatient }: { selectedPatient: PatientRecord }) {
+function PatientBillingWorkspace({
+  selectedPatient,
+  onOpenBillTab,
+}: {
+  selectedPatient: PatientRecord;
+  onOpenBillTab?: (invoiceId: string) => void;
+}) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { hasAnyRole } = useAuth();
@@ -845,9 +857,17 @@ function PatientBillingWorkspace({ selectedPatient }: { selectedPatient: Patient
                     <Badge variant={inv.status === 'finalized' ? 'teal' : 'neutral'}>
                       {inv.status}
                     </Badge>
-                    <Badge variant={paymentStatusVariant(inv.paymentStatus)}>
-                      {inv.paymentStatus}
-                    </Badge>
+                    {inv.kind === 'credit_note' ? (
+                      <Badge variant="amber">Credit Note</Badge>
+                    ) : inv.hasCreditNote ? (
+                      <Badge variant="amber">
+                        Credited{inv.creditNoteNo ? ` (${inv.creditNoteNo})` : ''}
+                      </Badge>
+                    ) : (
+                      <Badge variant={paymentStatusVariant(inv.paymentStatus)}>
+                        {inv.paymentStatus}
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-sm">
                     <span className="text-slate-600">
@@ -1027,7 +1047,7 @@ function PatientBillingWorkspace({ selectedPatient }: { selectedPatient: Patient
                 {/* Action bar */}
                 {inv.status !== 'cancelled' && (
                   <div className="flex flex-wrap items-center gap-2">
-                    {inv.balancePaise > 0 && (
+                    {inv.balancePaise > 0 && inv.kind !== 'credit_note' && !inv.hasCreditNote && (
                       <Button
                         size="sm"
                         variant="primary"
@@ -1042,20 +1062,23 @@ function PatientBillingWorkspace({ selectedPatient }: { selectedPatient: Patient
                         <span>{t('billing.recordPayment')}</span>
                       </Button>
                     )}
-                    {!plan && inv.balancePaise > 0 && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setPlanningInvoiceId(isPlanning ? null : inv.id);
-                          setPlanError(null);
-                          setPayingInvoiceId(null);
-                        }}
-                      >
-                        <CreditCard className="h-3.5 w-3.5" />
-                        <span>{t('billing.setupInstallments')}</span>
-                      </Button>
-                    )}
+                    {!plan &&
+                      inv.balancePaise > 0 &&
+                      inv.kind !== 'credit_note' &&
+                      !inv.hasCreditNote && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setPlanningInvoiceId(isPlanning ? null : inv.id);
+                            setPlanError(null);
+                            setPayingInvoiceId(null);
+                          }}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          <span>{t('billing.setupInstallments')}</span>
+                        </Button>
+                      )}
                     {inv.status === 'draft' && !isEditing && (
                       <Button
                         size="sm"
@@ -1076,6 +1099,12 @@ function PatientBillingWorkspace({ selectedPatient }: { selectedPatient: Patient
                         }}
                       >
                         {t('billing.editDraft')}
+                      </Button>
+                    )}
+                    {onOpenBillTab && (
+                      <Button size="sm" variant="outline" onClick={() => onOpenBillTab(inv.id)}>
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>{t('billing.bills.viewBillTab')}</span>
                       </Button>
                     )}
                   </div>
