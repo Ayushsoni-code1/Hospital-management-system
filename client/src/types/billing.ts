@@ -38,6 +38,7 @@ export interface InvoiceRecord {
   doctorId: string | null;
   items: InvoiceItemRecord[];
   subtotalPaise: number;
+  invoiceDiscountPaise?: number;
   discountPaise: number;
   taxPaise: number;
   totalPaise: number;

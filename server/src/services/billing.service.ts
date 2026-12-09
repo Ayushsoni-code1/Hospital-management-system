@@ -66,6 +66,7 @@ export interface SerializedInvoice {
   doctorId: string | null;
   items: SerializedInvoiceItem[];
   subtotalPaise: number;
+  invoiceDiscountPaise: number;
   discountPaise: number;
   taxPaise: number;
   totalPaise: number;
@@ -284,6 +285,9 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
     const balancePaise = Math.max(0, inv.totalPaise - paidPaise);
     const paymentStatus: PaymentLabelStatus =
       inv.totalPaise > 0 && balancePaise === 0 ? 'PAID' : paidPaise > 0 ? 'PARTLY PAID' : 'DUE';
+    const lineDiscountSum = inv.items.reduce((sum, item) => sum + item.discountPaise, 0);
+    const invoiceDiscountPaise =
+      inv.invoiceDiscountPaise ?? Math.max(0, inv.discountPaise - lineDiscountSum);
 
     return {
       id: inv.id,
@@ -305,6 +309,7 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
         amountPaise: item.amountPaise,
       })),
       subtotalPaise: inv.subtotalPaise,
+      invoiceDiscountPaise,
       discountPaise: inv.discountPaise,
       taxPaise: inv.taxPaise,
       totalPaise: inv.totalPaise,
@@ -625,6 +630,7 @@ export async function createDraftInvoice(
       amountPaise: item.amountPaise,
     })),
     subtotalPaise: computed.subtotalPaise,
+    invoiceDiscountPaise: input.invoiceDiscountPaise ?? 0,
     discountPaise: computed.discountPaise,
     taxPaise: computed.taxPaise,
     totalPaise: computed.totalPaise,
@@ -671,9 +677,6 @@ export async function updateDraftInvoice(
   }
 
   const resolvedItems = input.items ? await resolveLineItemsWithCatalog(input.items) : undefined;
-  const computed = resolvedItems
-    ? computeInvoiceTotals(resolvedItems, input.invoiceDiscountPaise ?? 0)
-    : undefined;
 
   const lockKey = `invoice_pay_lock:${invoiceId}`;
   await ensureCounterDoc(lockKey);
@@ -692,7 +695,27 @@ export async function updateDraftInvoice(
       );
     }
 
-    if (computed) {
+    if (resolvedItems !== undefined || input.invoiceDiscountPaise !== undefined) {
+      const itemsToCompute: InvoiceItemInput[] =
+        resolvedItems ??
+        invoice.items.map((item) => ({
+          ...(item.serviceId ? { serviceId: String(item.serviceId) } : {}),
+          description: item.description,
+          quantity: item.quantity,
+          ratePaise: item.ratePaise,
+          discountPaise: item.discountPaise,
+          taxPct: item.taxPct,
+        }));
+      const existingLineDiscountSum = invoice.items.reduce(
+        (sum, item) => sum + item.discountPaise,
+        0,
+      );
+      const currentInvoiceDiscount =
+        invoice.invoiceDiscountPaise ??
+        Math.max(0, invoice.discountPaise - existingLineDiscountSum);
+      const targetInvoiceDiscount = input.invoiceDiscountPaise ?? currentInvoiceDiscount;
+      const computed = computeInvoiceTotals(itemsToCompute, targetInvoiceDiscount);
+
       const paymentAgg = await Payment.aggregate<{ paidPaise: number }>([
         { $match: { invoiceId: invoice._id, isDeleted: { $ne: true } } },
         { $group: { _id: null, paidPaise: { $sum: '$amountPaise' } } },
@@ -728,6 +751,7 @@ export async function updateDraftInvoice(
         amountPaise: item.amountPaise,
       }));
       invoice.subtotalPaise = computed.subtotalPaise;
+      invoice.invoiceDiscountPaise = targetInvoiceDiscount;
       invoice.discountPaise = computed.discountPaise;
       invoice.taxPaise = computed.taxPaise;
       invoice.totalPaise = computed.totalPaise;
@@ -1107,6 +1131,14 @@ export async function createInstallmentPlan(
       throw new BadRequestError('Down payment must be less than the invoice total');
     }
 
+    const financedPaise = invoice.totalPaise - input.downPaymentPaise;
+    const n = input.numberOfInstallments;
+    if (financedPaise < n) {
+      throw new BadRequestError(
+        'Financed balance after down payment must be at least 1 paise per installment',
+      );
+    }
+
     const existingPlan = await InstallmentPlan.findOne({ invoiceId: invoice._id }, null, {
       session,
     });
@@ -1124,6 +1156,13 @@ export async function createInstallmentPlan(
       { session },
     );
     let totalPaidPaise = existingPayments.reduce((sum, p) => sum + p.amountPaise, 0);
+    if (totalPaidPaise >= invoice.totalPaise) {
+      throw new ConflictError(
+        'Cannot create an installment plan on an already paid invoice',
+        undefined,
+        'INVOICE_ALREADY_PAID',
+      );
+    }
 
     let createdDownPayment: PaymentDocument | null = null;
     if (totalPaidPaise < input.downPaymentPaise) {
@@ -1156,8 +1195,6 @@ export async function createInstallmentPlan(
       totalPaidPaise += neededDownPayment;
     }
 
-    const financedPaise = invoice.totalPaise - input.downPaymentPaise;
-    const n = input.numberOfInstallments;
     const baseAmount = Math.floor(financedPaise / n);
     const remainder = financedPaise - baseAmount * n;
 
@@ -1487,6 +1524,27 @@ export async function softDeletePayment(
     if (!payment) {
       throw new NotFoundError('Payment not found');
     }
+
+    const linkedReversal = await Payment.findOne({ reversalOf: payment._id }, null, { session });
+    if (linkedReversal) {
+      throw new ConflictError(
+        'Cannot soft-delete a payment that has an active reversal entry; soft-delete its reversal first',
+        undefined,
+        'PAYMENT_HAS_REVERSAL',
+      );
+    }
+
+    if (payment.reversalOf) {
+      const original = await Payment.findById(payment.reversalOf, null, { session });
+      if (original && original.reversalRequestStatus === 'approved') {
+        original.reversalRequestStatus = 'none';
+        original.reversalRequestedBy = undefined;
+        original.reversalRequestedAt = undefined;
+        original.reversalRequestReason = undefined;
+        await original.save({ session });
+      }
+    }
+
     await markSoftDeleted(payment, actor.id, session);
     await reconcileInstallmentPlanForInvoice(payment.invoiceId, session, new Date());
   });

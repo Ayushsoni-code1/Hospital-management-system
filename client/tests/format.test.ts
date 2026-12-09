@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateIST, formatINR } from '../src/lib/format';
+import { formatDateIST, formatINR, rupeesToPaise } from '../src/lib/format';
 
 describe('Locale formatting utilities', () => {
   it('formats paise into INR with Indian digit grouping', () => {
@@ -13,5 +13,13 @@ describe('Locale formatting utilities', () => {
   it('formats dates as DD/MM/YYYY in Asia/Kolkata timezone', () => {
     // 2026-03-31 19:00 UTC is 2026-04-01 00:30 IST
     expect(formatDateIST('2026-03-31T19:00:00.000Z')).toBe('01/04/2026');
+  });
+
+  it('parses rupee inputs into integer paise and rejects empty or invalid strings', () => {
+    expect(rupeesToPaise('')).toBeNull();
+    expect(rupeesToPaise('   ')).toBeNull();
+    expect(rupeesToPaise('0')).toBe(0);
+    expect(rupeesToPaise('123.45')).toBe(12345);
+    expect(rupeesToPaise('123.456')).toBeNull();
   });
 });

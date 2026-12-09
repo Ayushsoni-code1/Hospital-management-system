@@ -304,6 +304,30 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
         invoices.push(created);
         return jsonResponse({ invoice: created }, 201);
       }
+      if (url === '/api/invoices/inv-1' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as {
+          items: Array<{
+            serviceId?: string;
+            description: string;
+            quantity: number;
+            ratePaise: number;
+          }>;
+        };
+        const inv = invoices[0]!;
+        inv.items = body.items.map((i) => ({
+          serviceId: i.serviceId ?? null,
+          description: i.description,
+          quantity: i.quantity,
+          ratePaise: i.ratePaise,
+          discountPaise: 0,
+          taxPct: 0,
+          taxPaise: 0,
+          amountPaise: i.quantity * i.ratePaise,
+        }));
+        inv.totalPaise = inv.items.reduce((s, i) => s + i.amountPaise, 0);
+        inv.balancePaise = inv.totalPaise - inv.paidPaise;
+        return jsonResponse({ invoice: inv });
+      }
       if (url === '/api/installments' && method === 'POST') {
         const body = JSON.parse(String(init?.body)) as {
           invoiceId: string;
@@ -449,8 +473,15 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     fireEvent.click(screen.getByRole('button', { name: 'Kavya Sharma' }));
     expect(await screen.findByText(/Billing for Kavya Sharma/)).toBeInTheDocument();
 
-    // Create Draft Invoice from price list (₹12,000)
+    // Create Draft Invoice: blank rate on custom line is rejected instead of submitting ₹0
     fireEvent.click(screen.getByRole('button', { name: 'New Draft Invoice' }));
+    fireEvent.change(screen.getByLabelText('Description 1'), {
+      target: { value: 'Custom Item' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Draft Invoice' }));
+    expect(await screen.findByText(/Enter a valid rate in ₹/)).toBeInTheDocument();
+
+    // Select from price list (₹12,000) and create
     fireEvent.change(screen.getByLabelText('Price list item 1'), { target: { value: 'svc-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Draft Invoice' }));
 
@@ -458,8 +489,25 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     expect(within(invCard).getByText('DRAFT-000001')).toBeInTheDocument();
     expect(within(invCard).getByText('DUE')).toBeInTheDocument();
 
-    // Set up ₹4,000 down payment + 4 monthly installments
+    // Draft invoice edit: add a line and remove it, then save
+    fireEvent.click(within(invCard).getByRole('button', { name: 'Edit Draft' }));
+    fireEvent.click(within(invCard).getByRole('button', { name: 'Add custom line' }));
+    expect(within(invCard).getByLabelText('Edit description 2')).toBeInTheDocument();
+    fireEvent.click(within(invCard).getByRole('button', { name: 'Remove edit line 2' }));
+    fireEvent.click(within(invCard).getByRole('button', { name: 'Save Draft Changes' }));
+    await waitFor(() =>
+      expect(within(invCard).queryByRole('button', { name: 'Save Draft Changes' })).toBeNull(),
+    );
+
+    // Set up ₹4,000 down payment + 4 monthly installments (and verify custom date selector renders)
     fireEvent.click(within(invCard).getByRole('button', { name: 'Set Up Installments' }));
+    fireEvent.change(within(invCard).getByLabelText('Frequency'), {
+      target: { value: 'custom' },
+    });
+    expect(within(invCard).getByText('Due #4')).toBeInTheDocument();
+    fireEvent.change(within(invCard).getByLabelText('Frequency'), {
+      target: { value: 'monthly' },
+    });
     fireEvent.change(within(invCard).getByLabelText('Down payment (₹)'), {
       target: { value: '4000' },
     });
@@ -808,5 +856,108 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     );
     expect(within(slideOver).queryByRole('button', { name: /record payment/i })).toBeNull();
     expect(within(slideOver).queryByRole('button', { name: /request reversal/i })).toBeNull();
+  });
+
+  it('validates blank line rates, supports draft invoice editing, custom installment dates, and Admin inline service editing & reversal rejection', async () => {
+    const services: ServiceRecord[] = [
+      {
+        id: 'svc-1',
+        name: 'Consultation',
+        category: 'OPD',
+        defaultPricePaise: 50000,
+        taxPct: 0,
+        isActive: true,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+    const pendingPayments: PaymentRecord[] = [
+      {
+        id: 'pay-rej-1',
+        receiptNo: 'REC/2026-27/0010',
+        financialYear: '2026-27',
+        invoiceId: 'inv-1',
+        invoiceRef: 'DRAFT-000010',
+        patientId: 'pat-1',
+        patient: {
+          id: 'pat-1',
+          uhid: 'CL-2026-000101',
+          name: 'Kavya Sharma',
+          mobile: '+919845011223',
+        },
+        amountPaise: 50000,
+        mode: 'cash',
+        reference: '',
+        note: '',
+        receivedBy: { id: 'rec-1', name: 'Priya Nair' },
+        paidAt: '2026-12-07T10:00:00.000Z',
+        paidDateIST: '2026-12-07',
+        reversalOf: null,
+        isReversal: false,
+        isReversed: false,
+        reversedByPaymentId: null,
+        reversalReason: '',
+        approvedBy: null,
+        reversalRequestStatus: 'pending',
+        reversalRequestedByName: 'Priya Nair',
+        reversalRequestedAt: '2026-12-07T10:05:00.000Z',
+        reversalRequestReason: 'Verify drawer',
+        reversalRejectionReason: '',
+        receiptPdfUrl: null,
+        createdAt: '2026-12-07T10:00:00.000Z',
+      },
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const method = init?.method ?? 'GET';
+
+      if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
+      if (url === '/api/services' && method === 'GET') return jsonResponse({ services });
+      if (url === '/api/services/svc-1' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as {
+          name?: string;
+          defaultPricePaise?: number;
+        };
+        if (body.name) services[0]!.name = body.name;
+        if (body.defaultPricePaise !== undefined) {
+          services[0]!.defaultPricePaise = body.defaultPricePaise;
+        }
+        return jsonResponse({ service: services[0] });
+      }
+      if (url.startsWith('/api/payments?reversalStatus=pending')) {
+        return jsonResponse({
+          payments: pendingPayments.filter((p) => p.reversalRequestStatus === 'pending'),
+        });
+      }
+      if (url === '/api/payments/pay-rej-1/reject-reversal' && method === 'POST') {
+        pendingPayments[0]!.reversalRequestStatus = 'rejected';
+        return jsonResponse({ payment: pendingPayments[0] });
+      }
+      return jsonResponse({});
+    });
+
+    renderRoute(makeUser(['admin'], 'adm-1', 'Ananya Admin'), '/admin/services');
+    expect(
+      await screen.findByText('REC/2026-27/0010 · Kavya Sharma (CL-2026-000101) · ₹500'),
+    ).toBeInTheDocument();
+
+    // Reject reversal
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByPlaceholderText('Rejection reason (min 3 chars)'), {
+      target: { value: 'Cash count matches receipt' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Reject' }));
+    await waitFor(() =>
+      expect(screen.getByText('No pending payment reversal requests.')).toBeInTheDocument(),
+    );
+
+    // Inline edit existing service price
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Consultation' }));
+    fireEvent.change(screen.getByLabelText('Edit price for Consultation'), {
+      target: { value: '650' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('₹650')).toBeInTheDocument();
   });
 });

@@ -553,4 +553,250 @@ describe('Phase 6: Services, Invoices, Payments, Installments, Reversals & PDF R
       expect((err as Error).message).toContain('No Chromium/Chrome/Edge');
     }
   });
+
+  it('handles invoiceDiscountPaise partial PATCH, custom installment dates & guards, reject-reversal, softDeletePayment integrity, and multi-invoice patient balances', async () => {
+    await seedTestUsers();
+    const app = createApp();
+    const admin = await loginAs(app, 'admin@clinic.local', TEST_PASSWORDS.admin);
+    const reception = await loginAs(app, 'reception@clinic.local', TEST_PASSWORDS.receptionist);
+    const doctorUser = await User.findOne({ email: 'doctor@clinic.local' });
+
+    const patRes = await reception.agent
+      .post('/api/patients')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        name: 'Meera Deshmukh',
+        gender: 'female',
+        ageYears: 29,
+        mobile: '+919845077889',
+        consentGiven: true,
+      })
+      .expect(201);
+    const patientId = (patRes.body as { patient: { id: string } }).patient.id;
+
+    const visitRes = await reception.agent
+      .post('/api/visits')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        patientId,
+        doctorId: doctorUser!.id,
+        type: 'new',
+        chiefComplaint: 'Checkup',
+        status: 'Waiting',
+      })
+      .expect(201);
+    const visitId = (visitRes.body as { visit: { id: string } }).visit.id;
+
+    // 1. Draft invoice with invoiceDiscountPaise, then PATCH invoiceDiscountPaise alone, then PATCH items preserving invoiceDiscountPaise
+    const inv1Res = await reception.agent
+      .post('/api/invoices')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        patientId,
+        visitId,
+        items: [{ description: 'Consultation', quantity: 1, ratePaise: 100000 }],
+        invoiceDiscountPaise: 10000,
+      })
+      .expect(201);
+    const inv1Id = (inv1Res.body as { invoice: { id: string; totalPaise: number } }).invoice.id;
+    expect((inv1Res.body as { invoice: { totalPaise: number } }).invoice.totalPaise).toBe(90000);
+
+    const patchDiscRes = await reception.agent
+      .patch(`/api/invoices/${inv1Id}`)
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ invoiceDiscountPaise: 20000 })
+      .expect(200);
+    expect(
+      (patchDiscRes.body as { invoice: { totalPaise: number; invoiceDiscountPaise: number } })
+        .invoice,
+    ).toMatchObject({ totalPaise: 80000, invoiceDiscountPaise: 20000 });
+
+    const patchItemsRes = await reception.agent
+      .patch(`/api/invoices/${inv1Id}`)
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ items: [{ description: 'Extended Consult', quantity: 1, ratePaise: 120000 }] })
+      .expect(200);
+    expect(
+      (patchItemsRes.body as { invoice: { totalPaise: number; invoiceDiscountPaise: number } })
+        .invoice,
+    ).toMatchObject({ totalPaise: 100000, invoiceDiscountPaise: 20000 });
+
+    // Pay inv1 in full (₹1,000)
+    await reception.agent
+      .post('/api/payments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ invoiceId: inv1Id, amountPaise: 100000, mode: 'cash' })
+      .expect(201);
+
+    // Installment plan on already-paid invoice is rejected with 409 INVOICE_ALREADY_PAID
+    const paidPlanRes = await reception.agent
+      .post('/api/installments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        invoiceId: inv1Id,
+        downPaymentPaise: 0,
+        numberOfInstallments: 2,
+        frequency: 'monthly',
+      })
+      .expect(409);
+    expect((paidPlanRes.body as { error: { code: string } }).error.code).toBe(
+      'INVOICE_ALREADY_PAID',
+    );
+
+    // 2. Second invoice (₹500) + invalid calendar date + small financed amount guard + custom dates
+    const inv2Res = await reception.agent
+      .post('/api/invoices')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        patientId,
+        items: [{ description: 'Dressing', quantity: 1, ratePaise: 50000 }],
+      })
+      .expect(201);
+    const inv2Id = (inv2Res.body as { invoice: { id: string } }).invoice.id;
+
+    await reception.agent
+      .post('/api/installments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        invoiceId: inv2Id,
+        downPaymentPaise: 0,
+        numberOfInstallments: 2,
+        frequency: 'custom',
+        customDates: ['2026-02-30', '2026-03-30'],
+      })
+      .expect(400);
+
+    await reception.agent
+      .post('/api/installments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        invoiceId: inv2Id,
+        downPaymentPaise: 49999,
+        numberOfInstallments: 3,
+        frequency: 'monthly',
+      })
+      .expect(400);
+
+    const d1 = addISTDays(getISTDateKey(new Date()), 5);
+    const d2 = addISTDays(getISTDateKey(new Date()), 20);
+    const customPlanRes = await reception.agent
+      .post('/api/installments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({
+        invoiceId: inv2Id,
+        downPaymentPaise: 10000,
+        numberOfInstallments: 2,
+        frequency: 'custom',
+        customDates: [d1, d2],
+        downPaymentMode: 'upi',
+      })
+      .expect(201);
+    expect(
+      (
+        customPlanRes.body as {
+          installmentPlan: { frequency: string; schedule: Array<{ dueDateIST: string }> };
+        }
+      ).installmentPlan.schedule.map((s) => s.dueDateIST),
+    ).toEqual([d1, d2]);
+
+    // Multi-invoice patient balance: inv1 (100000 paid) + inv2 (50000 total - 10000 paid = 40000 due)
+    const patDetail = await reception.agent.get(`/api/patients/${patientId}`).expect(200);
+    expect(
+      (patDetail.body as { summary: { totalBilledPaise: number; outstandingBalancePaise: number } })
+        .summary,
+    ).toMatchObject({
+      totalBilledPaise: 150000,
+      outstandingBalancePaise: 40000,
+    });
+
+    // 3. Reject reversal flow + re-request + approve + soft-delete protection
+    const payInv2Res = await reception.agent
+      .post('/api/payments')
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ invoiceId: inv2Id, amountPaise: 20000, mode: 'cash' })
+      .expect(201);
+    const payInv2Id = (payInv2Res.body as { payment: { id: string } }).payment.id;
+
+    await reception.agent
+      .post(`/api/payments/${payInv2Id}/request-reversal`)
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ reason: 'Check amount' })
+      .expect(200);
+
+    const rejRes = await admin.agent
+      .post(`/api/payments/${payInv2Id}/reject-reversal`)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({ reason: 'Verified cash drawer matches' })
+      .expect(200);
+    expect(
+      (rejRes.body as { payment: { reversalRequestStatus: string } }).payment.reversalRequestStatus,
+    ).toBe('rejected');
+
+    // Can re-request and approve reversal
+    await reception.agent
+      .post(`/api/payments/${payInv2Id}/request-reversal`)
+      .set('X-CSRF-Token', reception.csrfToken)
+      .send({ reason: 'Confirmed mistake' })
+      .expect(200);
+
+    const revRes = await admin.agent
+      .post(`/api/payments/${payInv2Id}/reverse`)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({})
+      .expect(201);
+    const revPayId = (revRes.body as { reversalPayment: { id: string } }).reversalPayment.id;
+
+    // Cannot soft-delete original payment while its reversal is active
+    const delOrigRes = await admin.agent
+      .delete(`/api/payments/${payInv2Id}`)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .expect(409);
+    expect((delOrigRes.body as { error: { code: string } }).error.code).toBe(
+      'PAYMENT_HAS_REVERSAL',
+    );
+
+    // Soft-deleting the reversal resets original reversalRequestStatus to 'none' and restores paid amount,
+    // then soft-deleting the original rolls back installment schedule cleanly.
+    await admin.agent
+      .delete(`/api/payments/${revPayId}`)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .expect(200);
+
+    const afterRevDelete = await reception.agent.get(`/api/invoices/${inv2Id}`).expect(200);
+    expect(
+      (
+        afterRevDelete.body as {
+          invoice: { paidPaise: number; balancePaise: number };
+          payments: Array<{ id: string; reversalRequestStatus: string }>;
+          installmentPlan: { schedule: Array<{ status: string }> };
+        }
+      ).payments.find((p) => p.id === payInv2Id)?.reversalRequestStatus,
+    ).toBe('none');
+    expect(
+      (afterRevDelete.body as { installmentPlan: { schedule: Array<{ status: string }> } })
+        .installmentPlan.schedule[0]?.status,
+    ).toBe('Paid');
+
+    await admin.agent
+      .delete(`/api/payments/${payInv2Id}`)
+      .set('X-CSRF-Token', admin.csrfToken)
+      .expect(200);
+
+    const afterOrigDelete = await reception.agent.get(`/api/invoices/${inv2Id}`).expect(200);
+    expect(
+      (
+        afterOrigDelete.body as {
+          invoice: { paidPaise: number; balancePaise: number };
+          installmentPlan: { schedule: Array<{ paidPaise: number; status: string }> };
+        }
+      ).invoice,
+    ).toMatchObject({ paidPaise: 10000, balancePaise: 40000 });
+    expect(
+      (
+        afterOrigDelete.body as {
+          installmentPlan: { schedule: Array<{ paidPaise: number; status: string }> };
+        }
+      ).installmentPlan.schedule[0],
+    ).toMatchObject({ paidPaise: 0, status: 'Pending' });
+  });
 });

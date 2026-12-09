@@ -16,6 +16,7 @@ import {
   requestPaymentReversal,
   softDeletePayment,
 } from '../services/billing.service.js';
+import { isValidISTDateKey } from '../utils/time.js';
 
 const objectIdString = (label: string) =>
   z.string().refine((val) => mongoose.Types.ObjectId.isValid(val), `Invalid ${label}`);
@@ -24,7 +25,10 @@ const idParamsSchema = z.object({
   id: objectIdString('payment ID'),
 });
 
-const dateISTSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+const dateISTSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+  .refine(isValidISTDateKey, 'Date must be a valid calendar date');
 
 const listPaymentsQuerySchema = z.object({
   patientId: objectIdString('patient ID').optional(),

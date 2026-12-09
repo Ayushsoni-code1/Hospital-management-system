@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Plus, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -31,6 +31,13 @@ export function ServicesAndBillingPage() {
 
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [editSvcName, setEditSvcName] = useState('');
+  const [editSvcCategory, setEditSvcCategory] = useState('');
+  const [editSvcPrice, setEditSvcPrice] = useState('');
+  const [editSvcTax, setEditSvcTax] = useState('0');
+  const [editSvcError, setEditSvcError] = useState<string | null>(null);
 
   const servicesQuery = useQuery({
     queryKey: ['services', 'all'],
@@ -91,6 +98,37 @@ export function ServicesAndBillingPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const updateServiceMutation = useMutation({
+    mutationFn: (id: string) => {
+      const paise = rupeesToPaise(editSvcPrice);
+      const parsedTax = Number(editSvcTax || '0');
+      if (!editSvcName.trim()) throw new Error('Service name is required');
+      if (paise === null) throw new Error('Enter a valid price in ₹');
+      if (!Number.isFinite(parsedTax) || parsedTax < 0 || parsedTax > 100) {
+        throw new Error('Tax % must be between 0 and 100');
+      }
+      return apiFetch<{ service: ServiceRecord }>(`/api/services/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editSvcName.trim(),
+          category: editSvcCategory.trim(),
+          defaultPricePaise: paise,
+          taxPct: parsedTax,
+        }),
+      });
+    },
+    onSuccess: () => {
+      setEditingServiceId(null);
+      setEditSvcError(null);
+      void qc.invalidateQueries({ queryKey: ['services'] });
+      toast.success(t('admin.serviceSaved'));
+    },
+    onError: (err: Error) => {
+      setEditSvcError(err.message);
+      toast.error(err.message);
+    },
+  });
+
   const deleteServiceMutation = useMutation({
     mutationFn: (id: string) =>
       apiFetch<{ ok: boolean }>(`/api/services/${id}`, {
@@ -115,6 +153,8 @@ export function ServicesAndBillingPage() {
       void qc.invalidateQueries({ queryKey: ['payments'] });
       void qc.invalidateQueries({ queryKey: ['invoices'] });
       void qc.invalidateQueries({ queryKey: ['installments'] });
+      void qc.invalidateQueries({ queryKey: ['patients'] });
+      void qc.invalidateQueries({ queryKey: ['visits'] });
       toast.success(t('admin.reversalApproved'));
     },
     onError: (err: Error) => toast.error(err.message),
@@ -323,6 +363,12 @@ export function ServicesAndBillingPage() {
             </div>
           </form>
 
+          {editSvcError && (
+            <Alert variant="error" role="alert">
+              {editSvcError}
+            </Alert>
+          )}
+
           {servicesQuery.isLoading ? (
             <div className="h-24 animate-pulse rounded bg-slate-100" />
           ) : services.length === 0 ? (
@@ -341,47 +387,141 @@ export function ServicesAndBillingPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {services.map((svc) => (
-                    <tr key={svc.id} className="border-b border-slate-100">
-                      <td className="py-2 pr-3 font-medium text-slate-900">{svc.name}</td>
-                      <td className="px-3 py-2 text-slate-600">{svc.category || '—'}</td>
-                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
-                        {formatINR(svc.defaultPricePaise)}
-                      </td>
-                      <td className="px-3 py-2 text-right text-slate-600">{svc.taxPct}%</td>
-                      <td className="px-3 py-2">
-                        <Badge variant={svc.isActive ? 'green' : 'neutral'}>
-                          {svc.isActive ? t('admin.statusActive') : t('admin.statusInactive')}
-                        </Badge>
-                      </td>
-                      <td className="py-2 pl-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 text-xs"
-                            onClick={() =>
-                              toggleServiceMutation.mutate({
-                                id: svc.id,
-                                isActive: !svc.isActive,
-                              })
-                            }
-                          >
-                            {svc.isActive ? t('admin.deactivate') : t('admin.activate')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Delete ${svc.name}`}
-                            className="h-7 px-2 text-red-700"
-                            onClick={() => deleteServiceMutation.mutate(svc.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {services.map((svc) => {
+                    const isEditing = editingServiceId === svc.id;
+                    return (
+                      <tr key={svc.id} className="border-b border-slate-100">
+                        <td className="py-2 pr-3 font-medium text-slate-900">
+                          {isEditing ? (
+                            <Input
+                              aria-label={`Edit name for ${svc.name}`}
+                              value={editSvcName}
+                              onChange={(e) => setEditSvcName(e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                          ) : (
+                            svc.name
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">
+                          {isEditing ? (
+                            <Input
+                              aria-label={`Edit category for ${svc.name}`}
+                              value={editSvcCategory}
+                              onChange={(e) => setEditSvcCategory(e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                          ) : (
+                            svc.category || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                          {isEditing ? (
+                            <Input
+                              aria-label={`Edit price for ${svc.name}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={editSvcPrice}
+                              onChange={(e) => setEditSvcPrice(e.target.value)}
+                              className="h-8 w-24 text-right text-xs"
+                            />
+                          ) : (
+                            formatINR(svc.defaultPricePaise)
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right text-slate-600">
+                          {isEditing ? (
+                            <Input
+                              aria-label={`Edit tax for ${svc.name}`}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.5"
+                              value={editSvcTax}
+                              onChange={(e) => setEditSvcTax(e.target.value)}
+                              className="h-8 w-16 text-right text-xs"
+                            />
+                          ) : (
+                            `${svc.taxPct}%`
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          <Badge variant={svc.isActive ? 'green' : 'neutral'}>
+                            {svc.isActive ? t('admin.statusActive') : t('admin.statusInactive')}
+                          </Badge>
+                        </td>
+                        <td className="py-2 pl-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {isEditing ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={updateServiceMutation.isPending}
+                                  onClick={() => updateServiceMutation.mutate(svc.id)}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => {
+                                    setEditingServiceId(null);
+                                    setEditSvcError(null);
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Edit ${svc.name}`}
+                                  className="h-7 px-2 text-xs text-slate-700"
+                                  onClick={() => {
+                                    setEditingServiceId(svc.id);
+                                    setEditSvcName(svc.name);
+                                    setEditSvcCategory(svc.category);
+                                    setEditSvcPrice(String(svc.defaultPricePaise / 100));
+                                    setEditSvcTax(String(svc.taxPct));
+                                    setEditSvcError(null);
+                                  }}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() =>
+                                    toggleServiceMutation.mutate({
+                                      id: svc.id,
+                                      isActive: !svc.isActive,
+                                    })
+                                  }
+                                >
+                                  {svc.isActive ? t('admin.deactivate') : t('admin.activate')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete ${svc.name}`}
+                                  className="h-7 px-2 text-red-700"
+                                  onClick={() => deleteServiceMutation.mutate(svc.id)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

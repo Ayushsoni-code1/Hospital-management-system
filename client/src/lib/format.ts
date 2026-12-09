@@ -43,7 +43,7 @@ export function formatDateTimeIST(value: Date | string): string {
 
 export function rupeesToPaise(raw: string): number | null {
   const trimmed = raw.trim();
-  if (!trimmed) return 0;
+  if (!trimmed) return null;
   if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
     return null;
   }

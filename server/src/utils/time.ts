@@ -38,6 +38,14 @@ export function formatDateTimeDDMMYYYYIST(date: Date): string {
   return `${get('day')}/${get('month')}/${get('year')}, ${get('hour')}:${get('minute')} IST`;
 }
 
+export function isValidISTDateKey(dateKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [y, m, d] = dateKey.split('-').map(Number) as [number, number, number];
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  return utc.getUTCFullYear() === y && utc.getUTCMonth() === m - 1 && utc.getUTCDate() === d;
+}
+
 export function istDateKeyToDate(dateKey: string): Date {
   return new Date(`${dateKey}T00:00:00.000+05:30`);
 }

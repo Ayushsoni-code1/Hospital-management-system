@@ -25,6 +25,7 @@ export interface InvoiceDocument extends Document<Types.ObjectId>, SoftDeleteFie
   doctorId?: Types.ObjectId;
   items: InvoiceItem[];
   subtotalPaise: number;
+  invoiceDiscountPaise: number;
   discountPaise: number;
   taxPaise: number;
   totalPaise: number;
@@ -95,6 +96,13 @@ const invoiceSchema = new Schema<InvoiceDocument>(
       },
     },
     subtotalPaise: { type: Number, required: true, min: 0, validate: integerPaiseValidator },
+    invoiceDiscountPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: integerPaiseValidator,
+    },
     discountPaise: {
       type: Number,
       required: true,

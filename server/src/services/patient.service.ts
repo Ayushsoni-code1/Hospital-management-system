@@ -500,24 +500,38 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
     doctorIds.length > 0 ? await User.find({ _id: { $in: doctorIds } }).select('name') : [];
   const doctorNameMap = new Map(doctors.map((d) => [d.id, d.name]));
 
-  const activeInvoicesByPatient = new Map<string, Set<string>>();
-  const billedByPatient = new Map<string, number>();
+  const activeInvoicesById = new Map<string, { patientId: string; totalPaise: number }>();
   for (const inv of invoices) {
-    const pid = String(inv.patientId);
-    billedByPatient.set(pid, (billedByPatient.get(pid) ?? 0) + (inv.totalPaise ?? 0));
-    const set = activeInvoicesByPatient.get(pid) ?? new Set<string>();
-    set.add(String(inv._id));
-    activeInvoicesByPatient.set(pid, set);
+    activeInvoicesById.set(String(inv._id), {
+      patientId: String(inv.patientId),
+      totalPaise: inv.totalPaise ?? 0,
+    });
   }
 
-  const paidByPatient = new Map<string, number>();
+  const paidByInvoice = new Map<string, number>();
+  const unlinkedPaidByPatient = new Map<string, number>();
   for (const pay of payments) {
     const pid = String(pay.patientId);
     if (pay.invoiceId) {
-      const invSet = activeInvoicesByPatient.get(pid);
-      if (!invSet || !invSet.has(String(pay.invoiceId))) continue;
+      const invId = String(pay.invoiceId);
+      if (!activeInvoicesById.has(invId)) continue;
+      paidByInvoice.set(invId, (paidByInvoice.get(invId) ?? 0) + (pay.amountPaise ?? 0));
+    } else {
+      unlinkedPaidByPatient.set(
+        pid,
+        (unlinkedPaidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0),
+      );
     }
-    paidByPatient.set(pid, (paidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0));
+  }
+
+  const outstandingByPatient = new Map<string, number>();
+  for (const [invId, inv] of activeInvoicesById.entries()) {
+    const invPaid = Math.max(0, paidByInvoice.get(invId) ?? 0);
+    const invBalance = Math.max(0, inv.totalPaise - invPaid);
+    outstandingByPatient.set(
+      inv.patientId,
+      (outstandingByPatient.get(inv.patientId) ?? 0) + invBalance,
+    );
   }
 
   for (const visit of visits) {
@@ -538,9 +552,9 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
   }
 
   for (const [pid, entry] of result.entries()) {
-    const billed = billedByPatient.get(pid) ?? 0;
-    const paid = Math.max(0, paidByPatient.get(pid) ?? 0);
-    entry.outstandingBalancePaise = Math.max(0, billed - paid);
+    const invOutstanding = outstandingByPatient.get(pid) ?? 0;
+    const unlinkedPaid = Math.max(0, unlinkedPaidByPatient.get(pid) ?? 0);
+    entry.outstandingBalancePaise = Math.max(0, invOutstanding - unlinkedPaid);
   }
 
   return result;
@@ -752,16 +766,31 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
       }
     : null;
 
-  const activeInvoiceIds = new Set(invoices.map((inv) => String(inv._id)));
-  const billedPaise = invoices.reduce((sum, inv) => sum + (inv.totalPaise ?? 0), 0);
-  const rawPaidPaise = payments.reduce((sum, pay) => {
-    if (pay.invoiceId && !activeInvoiceIds.has(String(pay.invoiceId))) {
-      return sum;
+  const activeInvoiceMap = new Map(invoices.map((inv) => [String(inv._id), inv.totalPaise ?? 0]));
+  const paidByInvoice = new Map<string, number>();
+  let unlinkedPaidPaise = 0;
+
+  for (const pay of payments) {
+    if (pay.invoiceId) {
+      const invId = String(pay.invoiceId);
+      if (!activeInvoiceMap.has(invId)) continue;
+      paidByInvoice.set(invId, (paidByInvoice.get(invId) ?? 0) + (pay.amountPaise ?? 0));
+    } else {
+      unlinkedPaidPaise += pay.amountPaise ?? 0;
     }
-    return sum + (pay.amountPaise ?? 0);
-  }, 0);
-  const paidPaise = Math.max(0, rawPaidPaise);
-  const outstandingBalancePaise = Math.max(0, billedPaise - paidPaise);
+  }
+
+  const billedPaise = invoices.reduce((sum, inv) => sum + (inv.totalPaise ?? 0), 0);
+  let linkedPaidPaise = 0;
+  let invOutstandingPaise = 0;
+  for (const [invId, totalPaise] of activeInvoiceMap.entries()) {
+    const invPaid = Math.max(0, paidByInvoice.get(invId) ?? 0);
+    linkedPaidPaise += invPaid;
+    invOutstandingPaise += Math.max(0, totalPaise - invPaid);
+  }
+  const safeUnlinkedPaid = Math.max(0, unlinkedPaidPaise);
+  const paidPaise = linkedPaidPaise + safeUnlinkedPaid;
+  const outstandingBalancePaise = Math.max(0, invOutstandingPaise - safeUnlinkedPaid);
 
   const historyTimeline = visits.map((visit) => {
     const note = notesByVisit.get(String(visit._id));

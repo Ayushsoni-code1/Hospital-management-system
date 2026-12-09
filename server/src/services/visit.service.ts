@@ -165,29 +165,45 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
         .toArray(),
     ]);
 
-    const activeInvoicesByPatient = new Map<string, Set<string>>();
-    const billedByPatient = new Map<string, number>();
+    const activeInvoicesById = new Map<string, { patientId: string; totalPaise: number }>();
     for (const inv of invoices) {
-      const pid = String(inv.patientId);
-      billedByPatient.set(pid, (billedByPatient.get(pid) ?? 0) + (inv.totalPaise ?? 0));
-      const set = activeInvoicesByPatient.get(pid) ?? new Set<string>();
-      set.add(String(inv._id));
-      activeInvoicesByPatient.set(pid, set);
+      activeInvoicesById.set(String(inv._id), {
+        patientId: String(inv.patientId),
+        totalPaise: inv.totalPaise ?? 0,
+      });
     }
-    const paidByPatient = new Map<string, number>();
+    const paidByInvoice = new Map<string, number>();
+    const unlinkedPaidByPatient = new Map<string, number>();
     for (const pay of payments) {
       const pid = String(pay.patientId);
       if (pay.invoiceId) {
-        const invSet = activeInvoicesByPatient.get(pid);
-        if (!invSet || !invSet.has(String(pay.invoiceId))) continue;
+        const invId = String(pay.invoiceId);
+        if (!activeInvoicesById.has(invId)) continue;
+        paidByInvoice.set(invId, (paidByInvoice.get(invId) ?? 0) + (pay.amountPaise ?? 0));
+      } else {
+        unlinkedPaidByPatient.set(
+          pid,
+          (unlinkedPaidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0),
+        );
       }
-      paidByPatient.set(pid, (paidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0));
+    }
+    const outstandingByPatient = new Map<string, number>();
+    for (const [invId, inv] of activeInvoicesById.entries()) {
+      const invPaid = Math.max(0, paidByInvoice.get(invId) ?? 0);
+      const invBalance = Math.max(0, inv.totalPaise - invPaid);
+      outstandingByPatient.set(
+        inv.patientId,
+        (outstandingByPatient.get(inv.patientId) ?? 0) + invBalance,
+      );
     }
     for (const pid of patientIds) {
       const key = String(pid);
       duesMap.set(
         key,
-        Math.max(0, (billedByPatient.get(key) ?? 0) - Math.max(0, paidByPatient.get(key) ?? 0)),
+        Math.max(
+          0,
+          (outstandingByPatient.get(key) ?? 0) - Math.max(0, unlinkedPaidByPatient.get(key) ?? 0),
+        ),
       );
     }
   }
