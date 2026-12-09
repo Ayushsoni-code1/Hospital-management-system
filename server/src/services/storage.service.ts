@@ -144,6 +144,20 @@ export async function saveUploadedBuffer(
   };
 }
 
+export async function saveGeneratedPdfBuffer(buffer: Buffer): Promise<{
+  storageKey: string;
+  size: number;
+}> {
+  if (buffer.length === 0 || buffer.subarray(0, 4).toString('ascii') !== '%PDF') {
+    throw new BadRequestError('Generated output is not a valid PDF buffer');
+  }
+  const storageKey = `${crypto.randomUUID()}.pdf`;
+  const fullPath = resolveSafePath(storageKey);
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, buffer);
+  return { storageKey, size: buffer.length };
+}
+
 export function createSignedUrlToken(storageKey: string, ttlSeconds = 300): string {
   resolveSafePath(storageKey);
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;

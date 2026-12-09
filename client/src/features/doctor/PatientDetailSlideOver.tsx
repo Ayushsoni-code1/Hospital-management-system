@@ -32,6 +32,12 @@ import type {
   TreatmentPlanStatus,
 } from '../../types/clinical';
 import type {
+  InstallmentItemStatus,
+  InstallmentPlanRecord,
+  InvoiceRecord,
+  PaymentRecord,
+} from '../../types/billing';
+import type {
   AttachmentItem,
   PatientRecord,
   PatientSummary,
@@ -767,6 +773,30 @@ export function PatientDetailSlideOver({
     staleTime: 30_000,
   });
 
+  const patientInvoicesQuery = useQuery({
+    queryKey: ['invoices', 'patient', patientId],
+    queryFn: () => apiFetch<{ invoices: InvoiceRecord[] }>(`/api/invoices?patientId=${patientId}`),
+    enabled: activeTab === 'payments',
+    staleTime: 30_000,
+  });
+
+  const patientPaymentsQuery = useQuery({
+    queryKey: ['payments', 'patient', patientId],
+    queryFn: () => apiFetch<{ payments: PaymentRecord[] }>(`/api/payments?patientId=${patientId}`),
+    enabled: activeTab === 'payments',
+    staleTime: 30_000,
+  });
+
+  const patientInstallmentsQuery = useQuery({
+    queryKey: ['installments', 'patient', patientId],
+    queryFn: () =>
+      apiFetch<{ installmentPlans: InstallmentPlanRecord[] }>(
+        `/api/installments?patientId=${patientId}`,
+      ),
+    enabled: activeTab === 'payments',
+    staleTime: 30_000,
+  });
+
   const otherTreatmentsMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       apiFetch<{ patient: PatientRecord }>(`/api/patients/${patientId}/other-treatments`, {
@@ -1460,13 +1490,158 @@ export function PatientDetailSlideOver({
               <Card>
                 <CardHeader className="py-3">
                   <CardTitle className="text-sm">
+                    {t('doctor.slideOver.payments.invoicesTitle')}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 py-3 text-xs">
+                  {patientInvoicesQuery.isLoading ? (
+                    <div className="h-16 animate-pulse rounded bg-slate-100" />
+                  ) : (patientInvoicesQuery.data?.invoices ?? []).length === 0 ? (
+                    <p className="text-slate-500">{t('doctor.slideOver.payments.noInvoices')}</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {(patientInvoicesQuery.data?.invoices ?? []).map((inv) => (
+                        <li
+                          key={inv.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2.5"
+                        >
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-semibold text-slate-900">
+                                {inv.invoiceRef}
+                              </span>
+                              <Badge
+                                variant={
+                                  inv.paymentStatus === 'PAID'
+                                    ? 'green'
+                                    : inv.paymentStatus === 'PARTLY PAID'
+                                      ? 'amber'
+                                      : 'red'
+                                }
+                              >
+                                {inv.paymentStatus}
+                              </Badge>
+                            </div>
+                            <p className="text-slate-500">
+                              {formatDateIST(inv.createdAt)} · Total {formatINR(inv.totalPaise)} ·
+                              Paid {formatINR(inv.paidPaise)}
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              'font-semibold',
+                              inv.balancePaise > 0 ? 'text-red-700' : 'text-slate-700',
+                            )}
+                          >
+                            Due {formatINR(inv.balancePaise)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="py-3">
+                  <CardTitle className="text-sm">
                     {t('doctor.slideOver.payments.installmentsTitle')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="py-3">
-                  <p className="text-xs text-slate-600">
-                    {t('doctor.slideOver.payments.installmentsPhaseNotice')}
-                  </p>
+                <CardContent className="space-y-3 py-3 text-xs">
+                  {patientInstallmentsQuery.isLoading ? (
+                    <div className="h-16 animate-pulse rounded bg-slate-100" />
+                  ) : (patientInstallmentsQuery.data?.installmentPlans ?? []).length === 0 ? (
+                    <p className="text-slate-500">
+                      {t('doctor.slideOver.payments.noInstallments')}
+                    </p>
+                  ) : (
+                    (patientInstallmentsQuery.data?.installmentPlans ?? []).map((plan) => (
+                      <div
+                        key={plan.id}
+                        className="space-y-1.5 rounded border border-slate-200 p-2.5"
+                      >
+                        <div className="flex items-center justify-between font-medium text-slate-900">
+                          <span>
+                            {plan.invoiceRef} ({plan.frequency})
+                          </span>
+                          <span>Down: {formatINR(plan.downPaymentPaise)}</span>
+                        </div>
+                        <ul className="space-y-1">
+                          {plan.schedule.map((row) => {
+                            const badgeVariant: Record<
+                              InstallmentItemStatus,
+                              'green' | 'blue' | 'amber' | 'red'
+                            > = {
+                              Paid: 'green',
+                              Partial: 'blue',
+                              Pending: 'amber',
+                              Overdue: 'red',
+                            };
+                            return (
+                              <li
+                                key={row.id}
+                                className="flex items-center justify-between border-t border-slate-100 pt-1 text-slate-700"
+                              >
+                                <span>
+                                  #{row.sequence} · Due {formatDateIST(row.dueDateIST)}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span>
+                                    {formatINR(row.paidPaise)} / {formatINR(row.amountPaise)}
+                                  </span>
+                                  <Badge variant={badgeVariant[row.status]}>{row.status}</Badge>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="py-3">
+                  <CardTitle className="text-sm">
+                    {t('doctor.slideOver.payments.receiptsTitle')}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 py-3 text-xs">
+                  {patientPaymentsQuery.isLoading ? (
+                    <div className="h-16 animate-pulse rounded bg-slate-100" />
+                  ) : (patientPaymentsQuery.data?.payments ?? []).length === 0 ? (
+                    <p className="text-slate-500">{t('doctor.slideOver.payments.noReceipts')}</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {(patientPaymentsQuery.data?.payments ?? []).map((pay) => (
+                        <li
+                          key={pay.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-2.5 py-2"
+                        >
+                          <div>
+                            <p className="font-mono font-semibold text-slate-900">
+                              {pay.receiptNo} · {formatINR(pay.amountPaise)}
+                            </p>
+                            <p className="text-slate-500">
+                              {formatDateTimeIST(pay.paidAt)} · {pay.mode}
+                              {pay.isReversal ? ' (Reversal)' : ''}
+                            </p>
+                          </div>
+                          <a
+                            href={`/api/payments/${pay.id}/receipt`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <FileText className="h-3 w-3" />
+                            <span>{t('doctor.slideOver.payments.viewReceipt')}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </CardContent>
               </Card>
 

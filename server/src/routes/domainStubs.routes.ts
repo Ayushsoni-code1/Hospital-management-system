@@ -10,37 +10,6 @@ function planned(phase: number) {
   };
 }
 
-export const servicesRouter = Router();
-servicesRouter.use(requireAuth);
-servicesRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-servicesRouter.post('/', requireRoles('admin'), planned(6));
-servicesRouter.patch('/:id', requireRoles('admin'), planned(6));
-servicesRouter.delete('/:id', requireRoles('admin'), planned(6));
-
-export const invoicesRouter = Router();
-invoicesRouter.use(requireAuth);
-invoicesRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-invoicesRouter.get('/:id', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-invoicesRouter.post('/', requireRoles('receptionist', 'admin'), planned(6));
-invoicesRouter.patch('/:id', requireRoles('receptionist', 'admin'), planned(6));
-invoicesRouter.post('/:id/finalize', requireRoles('receptionist', 'admin'), planned(7));
-invoicesRouter.post('/:id/credit-note', requireRoles('receptionist', 'admin'), planned(7));
-invoicesRouter.delete('/:id', requireRoles('admin'), planned(7));
-
-export const paymentsRouter = Router();
-paymentsRouter.use(requireAuth);
-paymentsRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-paymentsRouter.get('/summary', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-paymentsRouter.get('/overdue', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-paymentsRouter.post('/', requireRoles('receptionist', 'admin'), planned(6));
-paymentsRouter.post('/:id/reverse', requireRoles('admin'), planned(6));
-paymentsRouter.delete('/:id', requireRoles('admin'), planned(6));
-
-export const installmentsRouter = Router();
-installmentsRouter.use(requireAuth);
-installmentsRouter.get('/', requireRoles('receptionist', 'doctor', 'admin'), planned(6));
-installmentsRouter.post('/', requireRoles('receptionist', 'admin'), planned(6));
-
 export const showcaseRouter = Router();
 showcaseRouter.get('/public', async (_req, _res) => {
   const { settings } = await ensureDefaultClinicSettings();

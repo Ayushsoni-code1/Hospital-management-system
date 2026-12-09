@@ -11,16 +11,13 @@ import { auditRouter } from './routes/audit.routes.js';
 import { attachmentsRouter } from './routes/attachments.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { clinicalNotesRouter } from './routes/clinicalNotes.routes.js';
-import {
-  installmentsRouter,
-  invoicesRouter,
-  paymentsRouter,
-  reportsRouter,
-  servicesRouter,
-  showcaseRouter,
-} from './routes/domainStubs.routes.js';
+import { reportsRouter, showcaseRouter } from './routes/domainStubs.routes.js';
 import { filesRouter } from './routes/files.routes.js';
+import { installmentsRouter } from './routes/installments.routes.js';
+import { invoicesRouter } from './routes/invoices.routes.js';
 import { patientsRouter } from './routes/patients.routes.js';
+import { paymentsRouter } from './routes/payments.routes.js';
+import { servicesRouter } from './routes/services.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { treatmentPlansRouter } from './routes/treatmentPlans.routes.js';
 import { usersRouter } from './routes/users.routes.js';

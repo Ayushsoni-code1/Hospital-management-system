@@ -3,6 +3,7 @@ import type { Role } from '../config/roles.js';
 import { ClinicSettings } from '../models/ClinicSettings.js';
 import { User } from '../models/User.js';
 import { hashPassword } from './auth.service.js';
+import { ensureDefaultServices } from './serviceCatalog.service.js';
 
 export interface SeededUserCredentials {
   email: string;
@@ -134,6 +135,8 @@ export async function seedFoundations(options?: {
       });
     }
   }
+
+  await ensureDefaultServices();
 
   return {
     clinicSettingsCreated,

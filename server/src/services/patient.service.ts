@@ -420,6 +420,7 @@ interface RawInvoiceDoc {
 
 interface RawPaymentDoc {
   _id: Types.ObjectId;
+  invoiceId?: Types.ObjectId;
   patientId: Types.ObjectId;
   amountPaise?: number;
 }
@@ -478,9 +479,9 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
       .find({
         patientId: { $in: patientIds },
         isDeleted: { $ne: true },
-        status: 'finalized',
+        status: { $in: ['draft', 'finalized'] },
       })
-      .project<RawInvoiceDoc>({ patientId: 1, totalPaise: 1 })
+      .project<RawInvoiceDoc>({ _id: 1, patientId: 1, totalPaise: 1 })
       .toArray(),
     db
       .collection<RawPaymentDoc>('payments')
@@ -488,7 +489,7 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
         patientId: { $in: patientIds },
         isDeleted: { $ne: true },
       })
-      .project<RawPaymentDoc>({ patientId: 1, amountPaise: 1 })
+      .project<RawPaymentDoc>({ invoiceId: 1, patientId: 1, amountPaise: 1 })
       .toArray(),
   ]);
 
@@ -499,16 +500,24 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
     doctorIds.length > 0 ? await User.find({ _id: { $in: doctorIds } }).select('name') : [];
   const doctorNameMap = new Map(doctors.map((d) => [d.id, d.name]));
 
-  const billedMap = new Map<string, number>();
+  const activeInvoicesByPatient = new Map<string, Set<string>>();
+  const billedByPatient = new Map<string, number>();
   for (const inv of invoices) {
     const pid = String(inv.patientId);
-    billedMap.set(pid, (billedMap.get(pid) ?? 0) + (inv.totalPaise ?? 0));
+    billedByPatient.set(pid, (billedByPatient.get(pid) ?? 0) + (inv.totalPaise ?? 0));
+    const set = activeInvoicesByPatient.get(pid) ?? new Set<string>();
+    set.add(String(inv._id));
+    activeInvoicesByPatient.set(pid, set);
   }
 
-  const paidMap = new Map<string, number>();
+  const paidByPatient = new Map<string, number>();
   for (const pay of payments) {
     const pid = String(pay.patientId);
-    paidMap.set(pid, (paidMap.get(pid) ?? 0) + (pay.amountPaise ?? 0));
+    if (pay.invoiceId) {
+      const invSet = activeInvoicesByPatient.get(pid);
+      if (!invSet || !invSet.has(String(pay.invoiceId))) continue;
+    }
+    paidByPatient.set(pid, (paidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0));
   }
 
   for (const visit of visits) {
@@ -529,8 +538,8 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
   }
 
   for (const [pid, entry] of result.entries()) {
-    const billed = billedMap.get(pid) ?? 0;
-    const paid = paidMap.get(pid) ?? 0;
+    const billed = billedByPatient.get(pid) ?? 0;
+    const paid = Math.max(0, paidByPatient.get(pid) ?? 0);
     entry.outstandingBalancePaise = Math.max(0, billed - paid);
   }
 
@@ -690,7 +699,7 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
       .find({
         patientId,
         isDeleted: { $ne: true },
-        status: 'finalized',
+        status: { $in: ['draft', 'finalized'] },
       })
       .project<RawInvoiceDoc>({ _id: 1, totalPaise: 1 })
       .toArray(),
@@ -700,7 +709,7 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
         patientId,
         isDeleted: { $ne: true },
       })
-      .project<RawPaymentDoc>({ _id: 1, amountPaise: 1 })
+      .project<RawPaymentDoc>({ _id: 1, invoiceId: 1, amountPaise: 1 })
       .toArray(),
   ]);
 
@@ -743,8 +752,15 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
       }
     : null;
 
+  const activeInvoiceIds = new Set(invoices.map((inv) => String(inv._id)));
   const billedPaise = invoices.reduce((sum, inv) => sum + (inv.totalPaise ?? 0), 0);
-  const paidPaise = payments.reduce((sum, pay) => sum + (pay.amountPaise ?? 0), 0);
+  const rawPaidPaise = payments.reduce((sum, pay) => {
+    if (pay.invoiceId && !activeInvoiceIds.has(String(pay.invoiceId))) {
+      return sum;
+    }
+    return sum + (pay.amountPaise ?? 0);
+  }, 0);
+  const paidPaise = Math.max(0, rawPaidPaise);
   const outstandingBalancePaise = Math.max(0, billedPaise - paidPaise);
 
   const historyTimeline = visits.map((visit) => {

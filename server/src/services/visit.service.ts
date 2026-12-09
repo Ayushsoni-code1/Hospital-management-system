@@ -73,11 +73,13 @@ export interface SerializedVisit {
 }
 
 interface RawInvoiceTotal {
+  _id: Types.ObjectId;
   patientId: Types.ObjectId;
   totalPaise?: number;
 }
 
 interface RawPaymentTotal {
+  invoiceId?: Types.ObjectId;
   patientId: Types.ObjectId;
   amountPaise?: number;
 }
@@ -149,9 +151,9 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
         .find({
           patientId: { $in: patientIds },
           isDeleted: { $ne: true },
-          status: 'finalized',
+          status: { $in: ['draft', 'finalized'] },
         })
-        .project<RawInvoiceTotal>({ patientId: 1, totalPaise: 1 })
+        .project<RawInvoiceTotal>({ _id: 1, patientId: 1, totalPaise: 1 })
         .toArray(),
       db
         .collection<RawPaymentTotal>('payments')
@@ -159,25 +161,33 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
           patientId: { $in: patientIds },
           isDeleted: { $ne: true },
         })
-        .project<RawPaymentTotal>({ patientId: 1, amountPaise: 1 })
+        .project<RawPaymentTotal>({ invoiceId: 1, patientId: 1, amountPaise: 1 })
         .toArray(),
     ]);
 
+    const activeInvoicesByPatient = new Map<string, Set<string>>();
     const billedByPatient = new Map<string, number>();
     for (const inv of invoices) {
       const pid = String(inv.patientId);
       billedByPatient.set(pid, (billedByPatient.get(pid) ?? 0) + (inv.totalPaise ?? 0));
+      const set = activeInvoicesByPatient.get(pid) ?? new Set<string>();
+      set.add(String(inv._id));
+      activeInvoicesByPatient.set(pid, set);
     }
     const paidByPatient = new Map<string, number>();
     for (const pay of payments) {
       const pid = String(pay.patientId);
+      if (pay.invoiceId) {
+        const invSet = activeInvoicesByPatient.get(pid);
+        if (!invSet || !invSet.has(String(pay.invoiceId))) continue;
+      }
       paidByPatient.set(pid, (paidByPatient.get(pid) ?? 0) + (pay.amountPaise ?? 0));
     }
     for (const pid of patientIds) {
       const key = String(pid);
       duesMap.set(
         key,
-        Math.max(0, (billedByPatient.get(key) ?? 0) - (paidByPatient.get(key) ?? 0)),
+        Math.max(0, (billedByPatient.get(key) ?? 0) - Math.max(0, paidByPatient.get(key) ?? 0)),
       );
     }
   }

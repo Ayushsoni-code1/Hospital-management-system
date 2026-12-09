@@ -3,6 +3,7 @@ import {
   Building2,
   ClipboardList,
   Images,
+  IndianRupee,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -51,6 +52,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: 'nav.showcase',
     roles: ['doctor', 'admin'],
     icon: Images,
+  },
+  {
+    to: '/admin/services',
+    labelKey: 'nav.adminServices',
+    roles: ['admin'],
+    icon: IndianRupee,
   },
   {
     to: '/admin/settings',

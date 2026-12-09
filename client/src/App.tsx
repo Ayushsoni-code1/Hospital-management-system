@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AdminSettingsPage } from './features/admin/AdminSettingsPage';
 import { AuditLogsPage } from './features/admin/AuditLogsPage';
+import { ServicesAndBillingPage } from './features/admin/ServicesAndBillingPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { getDefaultRouteForRoles, useAuth } from './features/auth/authContextStore';
 import { AuthProvider } from './features/auth/AuthProvider';
@@ -58,6 +59,17 @@ export function AppRoutes() {
           <ProtectedRoute allowedRoles={['doctor', 'admin']}>
             <AppShell>
               <ShowcasePage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/services"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AppShell>
+              <ServicesAndBillingPage />
             </AppShell>
           </ProtectedRoute>
         }

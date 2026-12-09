@@ -223,27 +223,44 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         body: { status: 'completed' },
         expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
-      // Services (price list)
+      // Services (price list — Phase 6 active)
       {
         method: 'get',
         path: '/api/services',
-        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
       },
       {
         method: 'post',
         path: '/api/services',
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 400, adminDoctor: 400 },
       },
-      // Invoices, Payments, Installments (X1: doctor read-only; cannot edit payments/bills)
+      {
+        method: 'patch',
+        path: `/api/services/${sampleId}`,
+        body: { isActive: false },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'delete',
+        path: `/api/services/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      // Invoices, Payments, Installments (Phase 6 active; X1: doctor read-only; cannot edit payments/bills)
       {
         method: 'get',
         path: '/api/invoices',
-        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
       },
       {
         method: 'post',
         path: '/api/invoices',
-        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 400, doctor: 403, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'patch',
+        path: `/api/invoices/${sampleId}`,
+        body: { notes: 'Updated note' },
+        expected: { unauth: 401, receptionist: 404, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
@@ -253,22 +270,60 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
       {
         method: 'get',
         path: '/api/payments',
-        expected: { unauth: 401, receptionist: 501, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/payments/summary',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/payments/overdue',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: `/api/payments/${sampleId}/receipt`,
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: '/api/payments',
-        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 400, doctor: 403, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'post',
+        path: `/api/payments/${sampleId}/request-reversal`,
+        body: { reason: 'Wrong amount entered' },
+        expected: { unauth: 401, receptionist: 404, doctor: 403, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: `/api/payments/${sampleId}/reverse`,
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        body: { reason: 'Approved mistake reversal' },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/payments/${sampleId}/reject-reversal`,
+        body: { reason: 'Payment verified' },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'delete',
+        path: `/api/payments/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'get',
+        path: '/api/installments',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
       },
       {
         method: 'post',
         path: '/api/installments',
-        expected: { unauth: 401, receptionist: 501, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 400, doctor: 403, admin: 400, adminDoctor: 400 },
       },
       // Showcase (X1: receptionist NEVER reads showcase drafts; only admin approves/withdraws)
       {

@@ -26,6 +26,7 @@ import type {
 import { PatientAttachmentsPanel } from '../patients/PatientAttachmentsPanel';
 import { PatientProfilePanel } from '../patients/PatientProfilePanel';
 import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
+import { ReceptionPaymentsPanel } from '../billing/ReceptionPaymentsPanel';
 import { ReceptionQueueBoard } from '../visits/ReceptionQueueBoard';
 
 type ReceptionTab = 'register' | 'profile' | 'files' | 'payments' | 'bill';
@@ -331,14 +332,17 @@ export function ReceptionPage() {
             </>
           )}
 
-          {(activeTab === 'payments' || activeTab === 'bill') && (
+          {activeTab === 'payments' && (
+            <ReceptionPaymentsPanel
+              selectedPatient={detailQuery.data?.patient ?? null}
+              onSelectPatient={(id) => selectPatient(id, 'payments')}
+            />
+          )}
+
+          {activeTab === 'bill' && (
             <Card>
               <CardHeader>
-                <CardTitle>
-                  {activeTab === 'payments'
-                    ? t('reception.tabs.payments')
-                    : t('reception.tabs.bill')}
-                </CardTitle>
+                <CardTitle>{t('reception.tabs.bill')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <Alert variant="info">{t('reception.comingInPhase')}</Alert>
