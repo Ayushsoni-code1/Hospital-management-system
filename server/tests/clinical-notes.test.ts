@@ -275,7 +275,7 @@ describe('Phase 5: Clinical Notes, Treatment Plans, Visit Vitals & Strict Privac
 
     const { patient } = await setupPatientAndVisit(rec, doc.user.id, 'Meena Iyer', '+919866554433');
 
-    // Reject fractional paise (X2)
+    // Reject fractional or negative paise (X2)
     await doc.agent
       .post('/api/treatment-plans')
       .set('X-CSRF-Token', doc.csrfToken)
@@ -283,6 +283,27 @@ describe('Phase 5: Clinical Notes, Treatment Plans, Visit Vitals & Strict Privac
         patientId: patient.id,
         title: 'Root Canal',
         estimatedTotalPaise: 1250.5,
+      })
+      .expect(400);
+
+    await doc.agent
+      .post('/api/treatment-plans')
+      .set('X-CSRF-Token', doc.csrfToken)
+      .send({
+        patientId: patient.id,
+        title: 'Root Canal',
+        estimatedTotalPaise: -500,
+      })
+      .expect(400);
+
+    // Non-doctor admin creating without doctorId is rejected (400)
+    await adm.agent
+      .post('/api/treatment-plans')
+      .set('X-CSRF-Token', adm.csrfToken)
+      .send({
+        patientId: patient.id,
+        title: 'Root Canal',
+        estimatedTotalPaise: 50000,
       })
       .expect(400);
 
@@ -446,5 +467,20 @@ describe('Phase 5: Clinical Notes, Treatment Plans, Visit Vitals & Strict Privac
 
     const socketEvent = await updatePromise;
     expect(socketEvent.visit.vitals?.tempC).toBe(38.2);
+
+    // Clearing all vitals resets serialized vitals to null (never {})
+    const clearedRes = await doc.agent
+      .patch(`/api/visits/${visit.id}/vitals`)
+      .set('X-CSRF-Token', doc.csrfToken)
+      .send({
+        tempC: null,
+        bpSystolic: null,
+        bpDiastolic: null,
+        pulseBpm: null,
+        spo2Pct: null,
+        weightKg: null,
+      })
+      .expect(200);
+    expect((clearedRes.body as { visit: SerializedVisit }).visit.vitals).toBeNull();
   });
 });

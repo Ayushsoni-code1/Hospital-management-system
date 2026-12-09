@@ -330,12 +330,14 @@
         "planEstimate": "Estimated total (₹)",
         "planDescription": "Notes / scope (optional)",
         "savePlan": "Save plan",
-        "planSaved": "Treatment plan saved."
+        "planSaved": "Treatment plan saved.",
+        "invalidEstimate": "Enter a valid non-negative amount in rupees."
       },
       "today": {
         "vitalsHeading": "Vitals",
         "saveVitals": "Save vitals",
         "vitalsSaved": "Vitals updated.",
+        "noActiveVisitToday": "No active visit for today. Check in this patient at Reception to record vitals or a consultation note.",
         "noteHeading": "Consultation Note & Prescription",
         "readOnlyAdminNotice": "Non-doctor admins can view shared clinical fields only. Only doctors can author or edit consultation notes.",
         "diagnosis": "Diagnosis",
@@ -346,6 +348,7 @@
         "privateNoteHint": "Only visible to you (and multi-role admin+doctor). Never shown to reception or non-doctor admins.",
         "prescriptionHeading": "Prescription",
         "addMedicine": "Add medicine",
+        "prescriptionDrugRequired": "Enter a drug name for every prescription row or remove blank rows.",
         "drug": "Drug / formulation",
         "dose": "Dose",
         "frequency": "Frequency",

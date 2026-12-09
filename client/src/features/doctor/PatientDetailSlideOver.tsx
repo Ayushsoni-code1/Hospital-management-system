@@ -65,6 +65,8 @@ function VitalsEditorForm({
 }) {
   const { t } = useTranslation();
   const v = visit.vitals;
+  const [isDirty, setIsDirty] = useState(false);
+  const [syncedUpdatedAt, setSyncedUpdatedAt] = useState(visit.updatedAt);
   const [tempC, setTempC] = useState(v?.tempC !== undefined ? String(v.tempC) : '');
   const [bpSystolic, setBpSystolic] = useState(
     v?.bpSystolic !== undefined ? String(v.bpSystolic) : '',
@@ -77,12 +79,29 @@ function VitalsEditorForm({
   const [weightKg, setWeightKg] = useState(v?.weightKg !== undefined ? String(v.weightKg) : '');
   const [heightCm, setHeightCm] = useState(v?.heightCm !== undefined ? String(v.heightCm) : '');
 
+  if (visit.updatedAt !== syncedUpdatedAt) {
+    setSyncedUpdatedAt(visit.updatedAt);
+    if (!isDirty) {
+      setTempC(v?.tempC !== undefined ? String(v.tempC) : '');
+      setBpSystolic(v?.bpSystolic !== undefined ? String(v.bpSystolic) : '');
+      setBpDiastolic(v?.bpDiastolic !== undefined ? String(v.bpDiastolic) : '');
+      setPulseBpm(v?.pulseBpm !== undefined ? String(v.pulseBpm) : '');
+      setSpo2Pct(v?.spo2Pct !== undefined ? String(v.spo2Pct) : '');
+      setWeightKg(v?.weightKg !== undefined ? String(v.weightKg) : '');
+      setHeightCm(v?.heightCm !== undefined ? String(v.heightCm) : '');
+    }
+  }
+
   const vitalsMutation = useMutation({
     mutationFn: () => {
       const parseField = (raw: string): number | null => {
         const trimmed = raw.trim();
         if (!trimmed) return null;
-        return Number(trimmed);
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed)) {
+          throw new Error('Vitals must be valid numbers');
+        }
+        return parsed;
       };
       return apiFetch<{ visit: VisitRecord }>(`/api/visits/${visit.id}/vitals`, {
         method: 'PATCH',
@@ -98,6 +117,7 @@ function VitalsEditorForm({
       });
     },
     onSuccess: (data) => {
+      setIsDirty(false);
       onSaved(data.visit);
       toast.success(t('doctor.slideOver.today.vitalsSaved'));
     },
@@ -132,7 +152,10 @@ function VitalsEditorForm({
             min={25}
             max={45}
             value={tempC}
-            onChange={(e) => setTempC(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setTempC(e.target.value);
+            }}
             placeholder="37.0"
             className="h-9 text-xs"
           />
@@ -147,7 +170,10 @@ function VitalsEditorForm({
             min={40}
             max={300}
             value={bpSystolic}
-            onChange={(e) => setBpSystolic(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setBpSystolic(e.target.value);
+            }}
             placeholder="120"
             className="h-9 text-xs"
           />
@@ -162,7 +188,10 @@ function VitalsEditorForm({
             min={20}
             max={200}
             value={bpDiastolic}
-            onChange={(e) => setBpDiastolic(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setBpDiastolic(e.target.value);
+            }}
             placeholder="80"
             className="h-9 text-xs"
           />
@@ -177,7 +206,10 @@ function VitalsEditorForm({
             min={20}
             max={250}
             value={pulseBpm}
-            onChange={(e) => setPulseBpm(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setPulseBpm(e.target.value);
+            }}
             placeholder="76"
             className="h-9 text-xs"
           />
@@ -192,7 +224,10 @@ function VitalsEditorForm({
             min={30}
             max={100}
             value={spo2Pct}
-            onChange={(e) => setSpo2Pct(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setSpo2Pct(e.target.value);
+            }}
             placeholder="98"
             className="h-9 text-xs"
           />
@@ -208,7 +243,10 @@ function VitalsEditorForm({
             min={0.5}
             max={400}
             value={weightKg}
-            onChange={(e) => setWeightKg(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setWeightKg(e.target.value);
+            }}
             placeholder="68"
             className="h-9 text-xs"
           />
@@ -224,7 +262,10 @@ function VitalsEditorForm({
             min={20}
             max={260}
             value={heightCm}
-            onChange={(e) => setHeightCm(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setHeightCm(e.target.value);
+            }}
             placeholder="170"
             className="h-9 text-xs"
           />
@@ -246,6 +287,10 @@ function ClinicalNoteEditorForm({
   const { t } = useTranslation();
   const qc = useQueryClient();
 
+  const noteSyncKey = existingNote ? `${existingNote.id}:${existingNote.updatedAt ?? ''}` : 'none';
+  const [syncedNoteKey, setSyncedNoteKey] = useState(noteSyncKey);
+  const [isDirty, setIsDirty] = useState(false);
+  const [prescriptionError, setPrescriptionError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState(existingNote?.diagnosis ?? '');
   const [treatmentDone, setTreatmentDone] = useState(existingNote?.treatmentDone ?? '');
   const [sharedNotes, setSharedNotes] = useState(existingNote?.sharedNotes ?? '');
@@ -257,8 +302,36 @@ function ClinicalNoteEditorForm({
       : [],
   );
 
+  if (noteSyncKey !== syncedNoteKey) {
+    setSyncedNoteKey(noteSyncKey);
+    if (!isDirty) {
+      setDiagnosis(existingNote?.diagnosis ?? '');
+      setTreatmentDone(existingNote?.treatmentDone ?? '');
+      setSharedNotes(existingNote?.sharedNotes ?? '');
+      setPrivateNote(existingNote?.privateNote ?? '');
+      setFollowUpDate(toDateInputValue(existingNote?.followUpDate));
+      setPrescription(
+        existingNote?.prescription && existingNote.prescription.length > 0
+          ? existingNote.prescription
+          : [],
+      );
+    }
+  }
+
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const hasIncompleteRow = prescription.some(
+        (line) =>
+          !line.drug.trim() &&
+          (line.dose.trim() ||
+            line.frequency.trim() ||
+            line.duration.trim() ||
+            line.instructions?.trim()),
+      );
+      if (hasIncompleteRow) {
+        throw new Error(t('doctor.slideOver.today.prescriptionDrugRequired'));
+      }
+
       const cleanedPrescription = prescription
         .filter((line) => line.drug.trim().length > 0)
         .map((line) => ({
@@ -297,12 +370,17 @@ function ClinicalNoteEditorForm({
       });
     },
     onSuccess: (data) => {
+      setIsDirty(false);
+      setPrescriptionError(null);
       qc.setQueryData(['clinical-notes', 'visit', visit.id], { note: data.note });
       void qc.invalidateQueries({ queryKey: ['clinical-notes', 'patient', visit.patientId] });
       void qc.invalidateQueries({ queryKey: ['patients', 'detail', visit.patientId] });
       toast.success(t('doctor.slideOver.today.noteSaved'));
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => {
+      setPrescriptionError(err.message);
+      toast.error(err.message);
+    },
   });
 
   if (!isDoctor) {
@@ -354,13 +432,22 @@ function ClinicalNoteEditorForm({
         </Button>
       </div>
 
+      {prescriptionError && (
+        <Alert variant="error" role="alert">
+          {prescriptionError}
+        </Alert>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="note-diagnosis">{t('doctor.slideOver.today.diagnosis')}</Label>
           <Input
             id="note-diagnosis"
             value={diagnosis}
-            onChange={(e) => setDiagnosis(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setDiagnosis(e.target.value);
+            }}
             placeholder="Primary diagnosis"
           />
         </div>
@@ -370,7 +457,10 @@ function ClinicalNoteEditorForm({
             id="note-followup"
             type="date"
             value={followUpDate}
-            onChange={(e) => setFollowUpDate(e.target.value)}
+            onChange={(e) => {
+              setIsDirty(true);
+              setFollowUpDate(e.target.value);
+            }}
           />
         </div>
       </div>
@@ -380,7 +470,10 @@ function ClinicalNoteEditorForm({
         <Input
           id="note-treatment"
           value={treatmentDone}
-          onChange={(e) => setTreatmentDone(e.target.value)}
+          onChange={(e) => {
+            setIsDirty(true);
+            setTreatmentDone(e.target.value);
+          }}
           placeholder="Procedure, dressing, counseling, etc."
         />
       </div>
@@ -396,12 +489,13 @@ function ClinicalNoteEditorForm({
             size="sm"
             variant="outline"
             className="h-7 px-2 text-xs"
-            onClick={() =>
+            onClick={() => {
+              setIsDirty(true);
               setPrescription((prev) => [
                 ...prev,
                 { drug: '', dose: '', frequency: '', duration: '', instructions: '' },
-              ])
-            }
+              ]);
+            }}
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('doctor.slideOver.today.addMedicine')}</span>
@@ -421,67 +515,77 @@ function ClinicalNoteEditorForm({
                   aria-label={`${t('doctor.slideOver.today.drug')} ${idx + 1}`}
                   placeholder={t('doctor.slideOver.today.drug')}
                   value={line.drug}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setPrescriptionError(null);
                     setPrescription((prev) =>
                       prev.map((row, i) => (i === idx ? { ...row, drug: e.target.value } : row)),
-                    )
-                  }
+                    );
+                  }}
                   className="h-8 text-xs sm:col-span-3"
                 />
                 <Input
                   aria-label={`${t('doctor.slideOver.today.dose')} ${idx + 1}`}
                   placeholder={t('doctor.slideOver.today.dose')}
                   value={line.dose}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsDirty(true);
                     setPrescription((prev) =>
                       prev.map((row, i) => (i === idx ? { ...row, dose: e.target.value } : row)),
-                    )
-                  }
+                    );
+                  }}
                   className="h-8 text-xs sm:col-span-2"
                 />
                 <Input
                   aria-label={`${t('doctor.slideOver.today.frequency')} ${idx + 1}`}
                   placeholder={t('doctor.slideOver.today.frequency')}
                   value={line.frequency}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsDirty(true);
                     setPrescription((prev) =>
                       prev.map((row, i) =>
                         i === idx ? { ...row, frequency: e.target.value } : row,
                       ),
-                    )
-                  }
+                    );
+                  }}
                   className="h-8 text-xs sm:col-span-2"
                 />
                 <Input
                   aria-label={`${t('doctor.slideOver.today.duration')} ${idx + 1}`}
                   placeholder={t('doctor.slideOver.today.duration')}
                   value={line.duration}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsDirty(true);
                     setPrescription((prev) =>
                       prev.map((row, i) =>
                         i === idx ? { ...row, duration: e.target.value } : row,
                       ),
-                    )
-                  }
+                    );
+                  }}
                   className="h-8 text-xs sm:col-span-2"
                 />
                 <Input
                   aria-label={`${t('doctor.slideOver.today.instructions')} ${idx + 1}`}
                   placeholder={t('doctor.slideOver.today.instructions')}
                   value={line.instructions ?? ''}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setIsDirty(true);
                     setPrescription((prev) =>
                       prev.map((row, i) =>
                         i === idx ? { ...row, instructions: e.target.value } : row,
                       ),
-                    )
-                  }
+                    );
+                  }}
                   className="h-8 text-xs sm:col-span-2"
                 />
                 <button
                   type="button"
                   aria-label={`Remove medicine ${idx + 1}`}
-                  onClick={() => setPrescription((prev) => prev.filter((_, i) => i !== idx))}
+                  onClick={() => {
+                    setIsDirty(true);
+                    setPrescriptionError(null);
+                    setPrescription((prev) => prev.filter((_, i) => i !== idx));
+                  }}
                   className="flex h-8 items-center justify-center rounded text-red-700 hover:bg-red-50 sm:col-span-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -498,7 +602,10 @@ function ClinicalNoteEditorForm({
           id="note-shared"
           rows={3}
           value={sharedNotes}
-          onChange={(e) => setSharedNotes(e.target.value)}
+          onChange={(e) => {
+            setIsDirty(true);
+            setSharedNotes(e.target.value);
+          }}
           placeholder="Examination findings, clinical impression, patient advice..."
           className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
         />
@@ -516,7 +623,10 @@ function ClinicalNoteEditorForm({
           id="note-private"
           rows={2}
           value={privateNote}
-          onChange={(e) => setPrivateNote(e.target.value)}
+          onChange={(e) => {
+            setIsDirty(true);
+            setPrivateNote(e.target.value);
+          }}
           placeholder="Confidential doctor-only observation..."
           className="w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
         />
@@ -587,12 +697,14 @@ function VitalsReadonlySummary({ vitals }: { vitals: VisitVitals | null | undefi
 
 export function PatientDetailSlideOver({
   visit,
+  patientId,
   isDoctor,
   isAdmin,
   initialTab = 'overview',
   onClose,
 }: {
-  visit: VisitRecord;
+  visit: VisitRecord | null;
+  patientId: string;
   isDoctor: boolean;
   isAdmin: boolean;
   initialTab?: SlideOverTab;
@@ -624,32 +736,32 @@ export function PatientDetailSlideOver({
   }, [onClose]);
 
   const detailQuery = useQuery({
-    queryKey: ['patients', 'detail', visit.patientId],
-    queryFn: () => apiFetch<PatientDetailResponse>(`/api/patients/${visit.patientId}`),
+    queryKey: ['patients', 'detail', patientId],
+    queryFn: () => apiFetch<PatientDetailResponse>(`/api/patients/${patientId}`),
     staleTime: 30_000,
   });
 
   const historyNotesQuery = useQuery({
-    queryKey: ['clinical-notes', 'patient', visit.patientId],
+    queryKey: ['clinical-notes', 'patient', patientId],
     queryFn: () =>
-      apiFetch<{ notes: ClinicalNoteRecord[] }>(`/api/clinical-notes/patient/${visit.patientId}`),
+      apiFetch<{ notes: ClinicalNoteRecord[] }>(`/api/clinical-notes/patient/${patientId}`),
     enabled: activeTab === 'history' || activeTab === 'medications',
     staleTime: 30_000,
   });
 
   const visitNoteQuery = useQuery({
-    queryKey: ['clinical-notes', 'visit', visit.id],
+    queryKey: ['clinical-notes', 'visit', visit?.id ?? 'none'],
     queryFn: () =>
-      apiFetch<{ note: ClinicalNoteRecord | null }>(`/api/clinical-notes/visit/${visit.id}`),
-    enabled: activeTab === 'today',
+      apiFetch<{ note: ClinicalNoteRecord | null }>(`/api/clinical-notes/visit/${visit!.id}`),
+    enabled: Boolean(visit?.id) && activeTab === 'today',
     staleTime: 30_000,
   });
 
   const treatmentPlansQuery = useQuery({
-    queryKey: ['treatment-plans', 'patient', visit.patientId],
+    queryKey: ['treatment-plans', 'patient', patientId],
     queryFn: () =>
       apiFetch<{ treatmentPlans: TreatmentPlanRecord[] }>(
-        `/api/treatment-plans/patient/${visit.patientId}`,
+        `/api/treatment-plans/patient/${patientId}`,
       ),
     enabled: activeTab === 'overview' || activeTab === 'payments',
     staleTime: 30_000,
@@ -657,12 +769,12 @@ export function PatientDetailSlideOver({
 
   const otherTreatmentsMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
-      apiFetch<{ patient: PatientRecord }>(`/api/patients/${visit.patientId}/other-treatments`, {
+      apiFetch<{ patient: PatientRecord }>(`/api/patients/${patientId}/other-treatments`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['patients', 'detail', visit.patientId] });
+      void qc.invalidateQueries({ queryKey: ['patients', 'detail', patientId] });
       toast.success(t('patients.profile.medSaved'));
     },
     onError: (err: Error) => toast.error(err.message),
@@ -670,13 +782,21 @@ export function PatientDetailSlideOver({
 
   const createPlanMutation = useMutation({
     mutationFn: () => {
-      const rupeesVal = Number(planRupees || '0');
-      const estimatedTotalPaise = Math.max(0, Math.round(rupeesVal * 100));
+      const rawRupees = planRupees.trim();
+      const rupeesVal = rawRupees === '' ? 0 : Number(rawRupees);
+      if (!Number.isFinite(rupeesVal) || rupeesVal < 0) {
+        throw new Error(t('doctor.slideOver.payments.invalidEstimate'));
+      }
+      const estimatedTotalPaise = Math.round(rupeesVal * 100);
+      const targetDoctorId = visit?.doctorId ?? detailQuery.data?.summary.lastDoctor?.id;
+      if (!isDoctor && !targetDoctorId) {
+        throw new Error('Select a visit assigned to a doctor before creating a treatment plan');
+      }
       return apiFetch<{ treatmentPlan: TreatmentPlanRecord }>('/api/treatment-plans', {
         method: 'POST',
         body: JSON.stringify({
-          patientId: visit.patientId,
-          ...(!isDoctor ? { doctorId: visit.doctorId } : {}),
+          patientId,
+          ...(!isDoctor && targetDoctorId ? { doctorId: targetDoctorId } : {}),
           title: planTitle.trim(),
           ...(planDesc.trim() ? { description: planDesc.trim() } : {}),
           estimatedTotalPaise,
@@ -688,8 +808,8 @@ export function PatientDetailSlideOver({
       setPlanTitle('');
       setPlanRupees('');
       setPlanDesc('');
-      void qc.invalidateQueries({ queryKey: ['treatment-plans', 'patient', visit.patientId] });
-      void qc.invalidateQueries({ queryKey: ['patients', 'detail', visit.patientId] });
+      void qc.invalidateQueries({ queryKey: ['treatment-plans', 'patient', patientId] });
+      void qc.invalidateQueries({ queryKey: ['patients', 'detail', patientId] });
       toast.success(t('doctor.slideOver.payments.planSaved'));
     },
     onError: (err: Error) => toast.error(err.message),
@@ -702,8 +822,8 @@ export function PatientDetailSlideOver({
         body: JSON.stringify({ status: input.status }),
       }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['treatment-plans', 'patient', visit.patientId] });
-      void qc.invalidateQueries({ queryKey: ['patients', 'detail', visit.patientId] });
+      void qc.invalidateQueries({ queryKey: ['treatment-plans', 'patient', patientId] });
+      void qc.invalidateQueries({ queryKey: ['patients', 'detail', patientId] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -711,7 +831,14 @@ export function PatientDetailSlideOver({
   const patient = detailQuery.data?.patient;
   const summary = detailQuery.data?.summary;
   const attachments = detailQuery.data?.attachments ?? [];
-  const allergies = patient?.allergies ?? visit.patient.allergies;
+
+  const headerName = patient?.name ?? visit?.patient.name ?? t('app.loading');
+  const headerUhid = patient?.uhid ?? visit?.patient.uhid ?? '';
+  const headerAge = patient?.displayAgeYears ?? visit?.patient.displayAgeYears ?? null;
+  const headerGender = patient?.gender ?? visit?.patient.gender ?? '';
+  const headerMobile = patient?.mobile ?? visit?.patient.mobile ?? '';
+  const headerBadge = summary?.statusBadge ?? visit?.patient.statusBadge ?? null;
+  const allergies = patient?.allergies ?? visit?.patient.allergies ?? [];
 
   const tabs: Array<{ id: SlideOverTab; label: string; icon: typeof UserIcon }> = [
     { id: 'overview', label: t('doctor.slideOver.tabs.overview'), icon: UserIcon },
@@ -735,7 +862,7 @@ export function PatientDetailSlideOver({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={`${visit.patient.name} record`}
+        aria-label={`${headerName} record`}
         data-testid="patient-detail-slideover"
         className="relative z-50 flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[540px] lg:w-[680px]"
       >
@@ -743,27 +870,26 @@ export function PatientDetailSlideOver({
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              {visit.token !== null && (
+              {visit && visit.token !== null && (
                 <Badge variant="teal" className="font-mono font-semibold">
                   #{visit.token}
                 </Badge>
               )}
-              <h3 className="truncate text-lg font-semibold text-slate-900">
-                {visit.patient.name}
-              </h3>
-              <Badge variant={visit.patient.statusBadge === 'RETURNING' ? 'blue' : 'green'}>
-                {t(`patients.badges.${visit.patient.statusBadge}`)}
-              </Badge>
-              <VisitStatusBadge status={visit.status} />
+              <h3 className="truncate text-lg font-semibold text-slate-900">{headerName}</h3>
+              {headerBadge && (
+                <Badge variant={headerBadge === 'RETURNING' ? 'blue' : 'green'}>
+                  {t(`patients.badges.${headerBadge}`)}
+                </Badge>
+              )}
+              {visit && <VisitStatusBadge status={visit.status} />}
             </div>
             <p className="text-xs text-slate-600">
-              {visit.patient.uhid} ·{' '}
-              {visit.patient.displayAgeYears !== null
-                ? `${visit.patient.displayAgeYears}y`
-                : 'Age —'}{' '}
-              {visit.patient.gender} · {visit.patient.mobile}
+              {headerUhid ? `${headerUhid} · ` : ''}
+              {headerAge !== null ? `${headerAge}y` : 'Age —'}
+              {headerGender ? ` ${headerGender}` : ''}
+              {headerMobile ? ` · ${headerMobile}` : ''}
             </p>
-            {visit.chiefComplaint && (
+            {visit?.chiefComplaint && (
               <p className="text-xs font-medium text-slate-700">
                 Chief complaint: {visit.chiefComplaint}
               </p>
@@ -825,26 +951,28 @@ export function PatientDetailSlideOver({
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              <Card>
-                <CardHeader className="py-3">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-sm">
-                      {t('doctor.slideOver.overview.vitalsTitle')}
-                    </CardTitle>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs text-teal-700"
-                      onClick={() => setActiveTab('today')}
-                    >
-                      {t('doctor.slideOver.overview.editVitals')}
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent className="py-3">
-                  <VitalsReadonlySummary vitals={visit.vitals} />
-                </CardContent>
-              </Card>
+              {visit && (
+                <Card>
+                  <CardHeader className="py-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-sm">
+                        {t('doctor.slideOver.overview.vitalsTitle')}
+                      </CardTitle>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-teal-700"
+                        onClick={() => setActiveTab('today')}
+                      >
+                        {t('doctor.slideOver.overview.editVitals')}
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="py-3">
+                    <VitalsReadonlySummary vitals={visit.vitals} />
+                  </CardContent>
+                </Card>
+              )}
 
               <Card>
                 <CardHeader className="py-3">
@@ -950,15 +1078,15 @@ export function PatientDetailSlideOver({
 
           {activeTab === 'history' && (
             <div className="space-y-3">
-              {historyNotesQuery.isLoading && !summary ? (
+              {(detailQuery.isLoading || historyNotesQuery.isLoading) && !summary ? (
                 <div className="h-32 animate-pulse rounded bg-slate-100" />
               ) : (summary?.historyTimeline.length ?? 0) === 0 &&
                 (historyNotesQuery.data?.notes.length ?? 0) === 0 ? (
                 <p className="py-6 text-center text-sm text-slate-500">
                   {t('doctor.slideOver.history.empty')}
                 </p>
-              ) : (
-                (summary?.historyTimeline ?? []).map((entry) => {
+              ) : (summary?.historyTimeline.length ?? 0) > 0 ? (
+                summary!.historyTimeline.map((entry) => {
                   const rich = richNoteByVisit.get(entry.visitId);
                   return (
                     <Card key={entry.visitId}>
@@ -1042,6 +1170,46 @@ export function PatientDetailSlideOver({
                     </Card>
                   );
                 })
+              ) : (
+                (historyNotesQuery.data?.notes ?? []).map((rich) => (
+                  <Card key={rich.id}>
+                    <CardContent className="space-y-2 py-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                        <div>
+                          <span className="font-semibold text-slate-900">
+                            {rich.visitDate ? formatDateTimeIST(rich.visitDate) : 'Visit'}
+                          </span>{' '}
+                          <span className="text-slate-600">
+                            · {rich.doctorName ?? 'Clinic Doctor'}
+                          </span>
+                        </div>
+                        {rich.visitType && (
+                          <Badge variant={rich.visitType === 'follow-up' ? 'blue' : 'neutral'}>
+                            {rich.visitType}
+                          </Badge>
+                        )}
+                      </div>
+                      {rich.diagnosis && (
+                        <p className="text-slate-800">
+                          <span className="font-medium">Diagnosis:</span> {rich.diagnosis}
+                        </p>
+                      )}
+                      {rich.treatmentDone && (
+                        <p className="text-slate-700">
+                          <span className="font-medium">Treatment:</span> {rich.treatmentDone}
+                        </p>
+                      )}
+                      {rich.sharedNotes && (
+                        <p className="text-slate-700">
+                          <span className="font-medium">
+                            {t('doctor.slideOver.history.sharedNotes')}:
+                          </span>{' '}
+                          {rich.sharedNotes}
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))
               )}
             </div>
           )}
@@ -1055,8 +1223,10 @@ export function PatientDetailSlideOver({
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 py-3 text-xs">
-                  {patient?.otherMedications.length === 0 &&
-                  patient?.otherTreatments.length === 0 ? (
+                  {detailQuery.isLoading && !patient ? (
+                    <div className="h-20 animate-pulse rounded bg-slate-100" />
+                  ) : patient?.otherMedications.length === 0 &&
+                    patient?.otherTreatments.length === 0 ? (
                     <p className="text-slate-500">{t('patients.profile.noneYet')}</p>
                   ) : (
                     <div className="space-y-2">
@@ -1243,8 +1413,8 @@ export function PatientDetailSlideOver({
 
           {activeTab === 'files' && (
             <PatientAttachmentsPanel
-              patientId={visit.patientId}
-              visitId={visit.id}
+              patientId={patientId}
+              visitId={visit?.id}
               attachments={attachments}
             />
           )}
@@ -1277,12 +1447,12 @@ export function PatientDetailSlideOver({
                   <p
                     className={cn(
                       'mt-1 text-base font-semibold',
-                      (summary?.outstandingBalancePaise ?? visit.duesPendingPaise) > 0
+                      (summary?.outstandingBalancePaise ?? visit?.duesPendingPaise ?? 0) > 0
                         ? 'text-red-700'
                         : 'text-slate-900',
                     )}
                   >
-                    {formatINR(summary?.outstandingBalancePaise ?? visit.duesPendingPaise)}
+                    {formatINR(summary?.outstandingBalancePaise ?? visit?.duesPendingPaise ?? 0)}
                   </p>
                 </div>
               </div>
@@ -1403,31 +1573,37 @@ export function PatientDetailSlideOver({
 
           {activeTab === 'today' && (
             <div className="space-y-4">
-              <VitalsEditorForm
-                key={`${visit.id}:${visit.updatedAt}`}
-                visit={visit}
-                onSaved={(updatedVisit) => {
-                  const queries = qc.getQueriesData<VisitQueueResponse>({
-                    queryKey: ['visits', 'queue'],
-                  });
-                  for (const [queryKey] of queries) {
-                    const filterDoc = typeof queryKey[2] === 'string' ? queryKey[2] : 'all';
-                    qc.setQueryData<VisitQueueResponse>(queryKey, (old) =>
-                      applyVisitUpdateToQueueData(old, updatedVisit, filterDoc),
-                    );
-                  }
-                }}
-              />
-
-              {visitNoteQuery.isLoading ? (
-                <div className="h-40 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
+              {!visit ? (
+                <Alert variant="info">{t('doctor.slideOver.today.noActiveVisitToday')}</Alert>
               ) : (
-                <ClinicalNoteEditorForm
-                  key={`${visit.id}:${visitNoteQuery.data?.note?.id ?? 'new'}:${visitNoteQuery.data?.note?.updatedAt ?? ''}`}
-                  visit={visit}
-                  existingNote={visitNoteQuery.data?.note ?? null}
-                  isDoctor={isDoctor}
-                />
+                <>
+                  <VitalsEditorForm
+                    key={`vitals-${visit.id}`}
+                    visit={visit}
+                    onSaved={(updatedVisit) => {
+                      const queries = qc.getQueriesData<VisitQueueResponse>({
+                        queryKey: ['visits', 'queue'],
+                      });
+                      for (const [queryKey] of queries) {
+                        const filterDoc = typeof queryKey[2] === 'string' ? queryKey[2] : 'all';
+                        qc.setQueryData<VisitQueueResponse>(queryKey, (old) =>
+                          applyVisitUpdateToQueueData(old, updatedVisit, filterDoc),
+                        );
+                      }
+                    }}
+                  />
+
+                  {visitNoteQuery.isLoading ? (
+                    <div className="h-40 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
+                  ) : (
+                    <ClinicalNoteEditorForm
+                      key={`note-${visit.id}`}
+                      visit={visit}
+                      existingNote={visitNoteQuery.data?.note ?? null}
+                      isDoctor={isDoctor}
+                    />
+                  )}
+                </>
               )}
 
               <div className="space-y-2">
@@ -1435,8 +1611,8 @@ export function PatientDetailSlideOver({
                   {t('doctor.slideOver.today.attachmentsHeading')}
                 </h4>
                 <PatientAttachmentsPanel
-                  patientId={visit.patientId}
-                  visitId={visit.id}
+                  patientId={patientId}
+                  visitId={visit?.id}
                   attachments={attachments}
                 />
               </div>

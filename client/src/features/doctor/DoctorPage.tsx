@@ -92,10 +92,11 @@ function CompleteConsultationDialog({
   onConfirm: (input: { diagnosis: string; followUpDate: string }) => void;
 }) {
   const { t } = useTranslation();
-  const [diagnosis, setDiagnosis] = useState(existingNote?.diagnosis ?? '');
-  const [followUpDate, setFollowUpDate] = useState(
-    existingNote?.followUpDate ? existingNote.followUpDate.slice(0, 10) : '',
-  );
+  const [diagnosisDraft, setDiagnosisDraft] = useState<string | null>(null);
+  const [followUpDraft, setFollowUpDraft] = useState<string | null>(null);
+  const diagnosis = diagnosisDraft ?? existingNote?.diagnosis ?? '';
+  const followUpDate =
+    followUpDraft ?? (existingNote?.followUpDate ? existingNote.followUpDate.slice(0, 10) : '');
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -146,7 +147,7 @@ function CompleteConsultationDialog({
             <Input
               id="complete-diagnosis"
               value={diagnosis}
-              onChange={(e) => setDiagnosis(e.target.value)}
+              onChange={(e) => setDiagnosisDraft(e.target.value)}
               placeholder={t('doctor.completeDialog.diagnosisPlaceholder')}
               autoFocus
             />
@@ -158,7 +159,7 @@ function CompleteConsultationDialog({
               id="complete-followup"
               type="date"
               value={followUpDate}
-              onChange={(e) => setFollowUpDate(e.target.value)}
+              onChange={(e) => setFollowUpDraft(e.target.value)}
             />
           </div>
 
@@ -173,6 +174,89 @@ function CompleteConsultationDialog({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+function HoldReasonPicker({
+  visitId,
+  isPending,
+  showOtherInput,
+  otherText,
+  onOtherTextChange,
+  onOpenOther,
+  onPickReason,
+  onClose,
+}: {
+  visitId: string;
+  isPending: boolean;
+  showOtherInput: boolean;
+  otherText: string;
+  onOtherTextChange: (value: string) => void;
+  onOpenOther: () => void;
+  onPickReason: (visitId: string, reason: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2 rounded-md border border-red-200 bg-red-50/70 p-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-red-950">{t('visits.selectHoldReason')}</span>
+        <button
+          type="button"
+          aria-label="Close hold reasons"
+          onClick={onClose}
+          className="text-red-800 hover:text-red-950"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {HOLD_REASON_QUICK_PICKS.map((reason) => (
+          <button
+            key={reason}
+            type="button"
+            disabled={isPending}
+            onClick={() => {
+              if (reason === 'other') {
+                onOpenOther();
+              } else {
+                onPickReason(visitId, reason);
+              }
+            }}
+            className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-900 hover:bg-red-100 disabled:opacity-50"
+          >
+            {t(`visits.holdReasons.${reason}`)}
+          </button>
+        ))}
+      </div>
+      {showOtherInput && (
+        <form
+          className="flex gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = otherText.trim();
+            if (!trimmed || isPending) return;
+            onPickReason(visitId, trimmed);
+          }}
+        >
+          <Input
+            value={otherText}
+            onChange={(e) => onOtherTextChange(e.target.value)}
+            placeholder={t('visits.otherReasonPlaceholder')}
+            className="h-8 text-xs"
+            autoFocus
+          />
+          <Button
+            type="submit"
+            size="sm"
+            className="h-8 px-2.5 text-xs"
+            disabled={!otherText.trim() || isPending}
+          >
+            {t('visits.actions.confirmHold')}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }
@@ -200,7 +284,10 @@ export function DoctorPage() {
     Boolean(user?.doctorProfile?.allowSignatureOnBills),
   );
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
-  const [holdingVisitId, setHoldingVisitId] = useState<string | null>(null);
+  const [holdingTarget, setHoldingTarget] = useState<{
+    visitId: string;
+    location: 'now-seeing' | 'row';
+  } | null>(null);
   const [otherHoldVisitId, setOtherHoldVisitId] = useState<string | null>(null);
   const [otherHoldText, setOtherHoldText] = useState('');
   const [completingVisitId, setCompletingVisitId] = useState<string | null>(null);
@@ -221,7 +308,7 @@ export function DoctorPage() {
   const queueQuery = useVisitQueue(effectiveDoctorFilter, Boolean(user));
   const visits = useMemo(() => queueQuery.data?.visits ?? [], [queueQuery.data?.visits]);
 
-  // Open slide-over if navigated from global top-bar search (?patientId=...)
+  // Open slide-over if clicked from queue or navigated from global top-bar search (?patientId=...)
   const searchParamPatientId = searchParams.get('patientId');
   const matchedParamVisit = searchParamPatientId
     ? visits.find((v) => v.patientId === searchParamPatientId)
@@ -230,7 +317,11 @@ export function DoctorPage() {
   const activeSlideOverVisit = slideOverState
     ? (visits.find((v) => v.id === slideOverState.visitId) ?? null)
     : (matchedParamVisit ?? null);
-  const activeSlideOverInitialTab: SlideOverTab = slideOverState?.initialTab ?? 'overview';
+  const activeSlideOverPatientId =
+    activeSlideOverVisit?.patientId ??
+    (searchParamPatientId && !queueQuery.isLoading ? searchParamPatientId : null);
+  const activeSlideOverInitialTab: SlideOverTab =
+    slideOverState?.initialTab ?? (searchParams.get('tab') === 'today' ? 'today' : 'overview');
 
   const closeSlideOver = useCallback(() => {
     setSlideOverState(null);
@@ -263,9 +354,14 @@ export function DoctorPage() {
     [inConsultationVisits, atClinicVisits, onHoldVisits, arrivingVisits],
   );
 
-  // Arrival chime + toast on new Arrived/Waiting visits after initial load
+  // Arrival chime + toast on new Arrived/Waiting visits after initial load for active filter
   const seenStatusRef = useRef<Map<string, VisitStatus> | null>(null);
+  const seenFilterRef = useRef<string>(effectiveDoctorFilter);
   useEffect(() => {
+    if (seenFilterRef.current !== effectiveDoctorFilter) {
+      seenFilterRef.current = effectiveDoctorFilter;
+      seenStatusRef.current = null;
+    }
     if (!queueQuery.data) return;
     const prevMap = seenStatusRef.current;
     const nextMap = new Map<string, VisitStatus>();
@@ -294,7 +390,7 @@ export function DoctorPage() {
     }
 
     seenStatusRef.current = nextMap;
-  }, [queueQuery.data, visits, chimeMuted, t]);
+  }, [queueQuery.data, visits, chimeMuted, effectiveDoctorFilter, t]);
 
   const toggleChimeMuted = () => {
     setChimeMuted((prev) => {
@@ -387,7 +483,7 @@ export function DoctorPage() {
       toast.error(err.message);
     },
     onSuccess: (data) => {
-      setHoldingVisitId(null);
+      setHoldingTarget(null);
       setOtherHoldVisitId(null);
       setOtherHoldText('');
       const queries = qc.getQueriesData<VisitQueueResponse>({ queryKey: ['visits', 'queue'] });
@@ -480,11 +576,11 @@ export function DoctorPage() {
   // Keyboard shortcuts: ArrowUp, ArrowDown, Enter (Send inside), H (Hold), Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (slideOverState || completingVisitId) return;
+      if (activeSlideOverPatientId || completingVisitId) return;
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingElement(e.target)) return;
 
       if (e.key === 'Escape') {
-        setHoldingVisitId(null);
+        setHoldingTarget(null);
         setOtherHoldVisitId(null);
         return;
       }
@@ -502,6 +598,9 @@ export function DoctorPage() {
         if (nextVisit) {
           setSelectedVisitId(nextVisit.id);
           prefetchPatientRecord(nextVisit);
+          document
+            .querySelector(`[data-testid="doctor-queue-row-${nextVisit.id}"]`)
+            ?.scrollIntoView?.({ block: 'nearest' });
         }
         return;
       }
@@ -513,6 +612,9 @@ export function DoctorPage() {
         if (prevVisit) {
           setSelectedVisitId(prevVisit.id);
           prefetchPatientRecord(prevVisit);
+          document
+            .querySelector(`[data-testid="doctor-queue-row-${prevVisit.id}"]`)
+            ?.scrollIntoView?.({ block: 'nearest' });
         }
         return;
       }
@@ -544,7 +646,11 @@ export function DoctorPage() {
           (isDoctor && selectedVisit.status === 'In Consultation');
         if (canHold) {
           e.preventDefault();
-          setHoldingVisitId((prev) => (prev === selectedVisit.id ? null : selectedVisit.id));
+          setHoldingTarget((prev) =>
+            prev?.visitId === selectedVisit.id && prev.location === 'row'
+              ? null
+              : { visitId: selectedVisit.id, location: 'row' },
+          );
           setOtherHoldVisitId(null);
         }
       }
@@ -553,7 +659,7 @@ export function DoctorPage() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    slideOverState,
+    activeSlideOverPatientId,
     completingVisitId,
     orderedActiveVisits,
     selectedVisitId,
@@ -575,14 +681,16 @@ export function DoctorPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const openHoldPicker = (visitId: string) => {
-    setHoldingVisitId((prev) => (prev === visitId ? null : visitId));
+  const openHoldPicker = (visitId: string, location: 'now-seeing' | 'row') => {
+    setHoldingTarget((prev) =>
+      prev?.visitId === visitId && prev.location === location ? null : { visitId, location },
+    );
     setOtherHoldVisitId(null);
   };
 
   const renderVisitRow = (visit: VisitRecord) => {
     const isSelected = selectedVisitId === visit.id;
-    const isHoldingThis = holdingVisitId === visit.id;
+    const isHoldingThis = holdingTarget?.visitId === visit.id && holdingTarget.location === 'row';
     const isOtherHoldThis = otherHoldVisitId === visit.id;
     const isWaitingTimerActive = visit.status === 'Arrived' || visit.status === 'Waiting';
     const canSendInside = isDoctor && (visit.status === 'Arrived' || visit.status === 'Waiting');
@@ -708,7 +816,7 @@ export function DoctorPage() {
               disabled={transitionMutation.isPending}
               onClick={() => {
                 setSelectedVisitId(visit.id);
-                openHoldPicker(visit.id);
+                openHoldPicker(visit.id, 'row');
               }}
             >
               <PauseCircle className="h-3.5 w-3.5" />
@@ -749,79 +857,28 @@ export function DoctorPage() {
 
         {/* Hold reason quick-picks */}
         {isHoldingThis && (
-          <div className="space-y-2 rounded-md border border-red-200 bg-red-50/70 p-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-red-950">
-                {t('visits.selectHoldReason')}
-              </span>
-              <button
-                type="button"
-                aria-label="Close hold reasons"
-                onClick={() => {
-                  setHoldingVisitId(null);
-                  setOtherHoldVisitId(null);
-                }}
-                className="text-red-800 hover:text-red-950"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {HOLD_REASON_QUICK_PICKS.map((reason) => (
-                <button
-                  key={reason}
-                  type="button"
-                  disabled={transitionMutation.isPending}
-                  onClick={() => {
-                    if (reason === 'other') {
-                      setOtherHoldVisitId(visit.id);
-                      setOtherHoldText('');
-                    } else {
-                      transitionMutation.mutate({
-                        visitId: visit.id,
-                        status: 'On Hold',
-                        reason,
-                      });
-                    }
-                  }}
-                  className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-900 hover:bg-red-100 disabled:opacity-50"
-                >
-                  {t(`visits.holdReasons.${reason}`)}
-                </button>
-              ))}
-            </div>
-            {isOtherHoldThis && (
-              <form
-                className="flex gap-1.5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const trimmed = otherHoldText.trim();
-                  if (!trimmed || transitionMutation.isPending) return;
-                  transitionMutation.mutate({
-                    visitId: visit.id,
-                    status: 'On Hold',
-                    reason: trimmed,
-                  });
-                }}
-              >
-                <Input
-                  value={otherHoldText}
-                  onChange={(e) => setOtherHoldText(e.target.value)}
-                  placeholder={t('visits.otherReasonPlaceholder')}
-                  className="h-8 text-xs"
-                  autoFocus
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="h-8 px-2.5 text-xs"
-                  disabled={!otherHoldText.trim() || transitionMutation.isPending}
-                >
-                  {t('visits.actions.confirmHold')}
-                </Button>
-              </form>
-            )}
-          </div>
+          <HoldReasonPicker
+            visitId={visit.id}
+            isPending={transitionMutation.isPending}
+            showOtherInput={isOtherHoldThis}
+            otherText={otherHoldText}
+            onOtherTextChange={setOtherHoldText}
+            onOpenOther={() => {
+              setOtherHoldVisitId(visit.id);
+              setOtherHoldText('');
+            }}
+            onPickReason={(id, reason) =>
+              transitionMutation.mutate({
+                visitId: id,
+                status: 'On Hold',
+                reason,
+              })
+            }
+            onClose={() => {
+              setHoldingTarget(null);
+              setOtherHoldVisitId(null);
+            }}
+          />
         )}
       </li>
     );
@@ -961,68 +1018,106 @@ export function DoctorPage() {
 
           {inConsultationVisits.length > 0 && (
             <div className="mt-2.5 space-y-2">
-              {inConsultationVisits.map((visit) => (
-                <div
-                  key={visit.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-white px-3.5 py-2.5"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    {visit.token !== null && (
-                      <Badge variant="teal" className="font-mono font-semibold">
-                        #{visit.token}
-                      </Badge>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSlideOverState({ visitId: visit.id, initialTab: 'today' })}
-                      className="text-sm font-semibold text-slate-900 hover:text-teal-700 hover:underline"
-                    >
-                      {visit.patient.name}
-                    </button>
-                    <ConsultDuration startedAt={visit.startedAt} />
-                    {visit.chiefComplaint && (
-                      <span className="text-xs text-slate-600">· {visit.chiefComplaint}</span>
-                    )}
-                    {visit.patient.allergies.length > 0 && (
-                      <Badge variant="red" className="gap-1">
-                        <AlertCircle className="h-3 w-3" />
-                        <span>Allergy</span>
-                      </Badge>
-                    )}
-                  </div>
+              {inConsultationVisits.map((visit) => {
+                const isHoldingNowSeeing =
+                  holdingTarget?.visitId === visit.id && holdingTarget.location === 'now-seeing';
+                return (
+                  <div
+                    key={visit.id}
+                    className="space-y-2 rounded-md border border-emerald-200 bg-white px-3.5 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {visit.token !== null && (
+                          <Badge variant="teal" className="font-mono font-semibold">
+                            #{visit.token}
+                          </Badge>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSlideOverState({ visitId: visit.id, initialTab: 'today' })
+                          }
+                          className="text-sm font-semibold text-slate-900 hover:text-teal-700 hover:underline"
+                        >
+                          {visit.patient.name}
+                        </button>
+                        <ConsultDuration startedAt={visit.startedAt} />
+                        {isAdmin && (
+                          <span className="text-xs text-slate-500">· {visit.doctor.name}</span>
+                        )}
+                        {visit.chiefComplaint && (
+                          <span className="text-xs text-slate-600">· {visit.chiefComplaint}</span>
+                        )}
+                        {visit.patient.allergies.length > 0 && (
+                          <Badge variant="red" className="gap-1">
+                            <AlertCircle className="h-3 w-3" />
+                            <span>Allergy</span>
+                          </Badge>
+                        )}
+                      </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs"
-                      onClick={() => setSlideOverState({ visitId: visit.id, initialTab: 'today' })}
-                    >
-                      {t('doctor.openRecord')}
-                    </Button>
-                    {isDoctor && (
-                      <>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Button
                           size="sm"
                           variant="outline"
                           className="h-8 text-xs"
-                          onClick={() => openHoldPicker(visit.id)}
+                          onClick={() =>
+                            setSlideOverState({ visitId: visit.id, initialTab: 'today' })
+                          }
                         >
-                          {t('doctor.actions.hold')}
+                          {t('doctor.openRecord')}
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          className="h-8 text-xs"
-                          onClick={() => setCompletingVisitId(visit.id)}
-                        >
-                          {t('doctor.actions.complete')}
-                        </Button>
-                      </>
+                        {isDoctor && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              onClick={() => openHoldPicker(visit.id, 'now-seeing')}
+                            >
+                              {t('doctor.actions.hold')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              className="h-8 text-xs"
+                              onClick={() => setCompletingVisitId(visit.id)}
+                            >
+                              {t('doctor.actions.complete')}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {isHoldingNowSeeing && (
+                      <HoldReasonPicker
+                        visitId={visit.id}
+                        isPending={transitionMutation.isPending}
+                        showOtherInput={otherHoldVisitId === visit.id}
+                        otherText={otherHoldText}
+                        onOtherTextChange={setOtherHoldText}
+                        onOpenOther={() => {
+                          setOtherHoldVisitId(visit.id);
+                          setOtherHoldText('');
+                        }}
+                        onPickReason={(id, reason) =>
+                          transitionMutation.mutate({
+                            visitId: id,
+                            status: 'On Hold',
+                            reason,
+                          })
+                        }
+                        onClose={() => {
+                          setHoldingTarget(null);
+                          setOtherHoldVisitId(null);
+                        }}
+                      />
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -1112,10 +1207,11 @@ export function DoctorPage() {
       )}
 
       {/* Right-hand Patient Detail Slide-over */}
-      {activeSlideOverVisit && (
+      {activeSlideOverPatientId && (
         <PatientDetailSlideOver
-          key={activeSlideOverVisit.id}
+          key={`${activeSlideOverVisit?.id ?? activeSlideOverPatientId}:${activeSlideOverInitialTab}`}
           visit={activeSlideOverVisit}
+          patientId={activeSlideOverPatientId}
           isDoctor={isDoctor}
           isAdmin={isAdmin}
           initialTab={activeSlideOverInitialTab}
@@ -1126,7 +1222,7 @@ export function DoctorPage() {
       {/* Complete Consultation Prompt */}
       {completingVisit && (
         <CompleteConsultationDialog
-          key={`${completingVisit.id}:${completingVisitNoteQuery.data?.note?.updatedAt ?? 'empty'}`}
+          key={completingVisit.id}
           visit={completingVisit}
           existingNote={completingVisitNoteQuery.data?.note ?? null}
           isPending={completeConsultMutation.isPending}

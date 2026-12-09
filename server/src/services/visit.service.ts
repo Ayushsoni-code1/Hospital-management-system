@@ -190,6 +190,20 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
     const nonCancelledCount = countMap.get(pid) ?? 0;
     const isReturning = visit.type === 'follow-up' || nonCancelledCount > 1;
 
+    const serializedVitals = visit.vitals
+      ? {
+          ...(visit.vitals.tempC !== undefined ? { tempC: visit.vitals.tempC } : {}),
+          ...(visit.vitals.bpSystolic !== undefined ? { bpSystolic: visit.vitals.bpSystolic } : {}),
+          ...(visit.vitals.bpDiastolic !== undefined
+            ? { bpDiastolic: visit.vitals.bpDiastolic }
+            : {}),
+          ...(visit.vitals.pulseBpm !== undefined ? { pulseBpm: visit.vitals.pulseBpm } : {}),
+          ...(visit.vitals.spo2Pct !== undefined ? { spo2Pct: visit.vitals.spo2Pct } : {}),
+          ...(visit.vitals.weightKg !== undefined ? { weightKg: visit.vitals.weightKg } : {}),
+          ...(visit.vitals.heightCm !== undefined ? { heightCm: visit.vitals.heightCm } : {}),
+        }
+      : null;
+
     return {
       id: visit.id,
       patientId: pid,
@@ -215,21 +229,8 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
       waitingSince: visit.waitingSince ? visit.waitingSince.toISOString() : null,
       needsReview: Boolean(visit.needsReview),
       reviewReason: visit.reviewReason ?? '',
-      vitals: visit.vitals
-        ? {
-            ...(visit.vitals.tempC !== undefined ? { tempC: visit.vitals.tempC } : {}),
-            ...(visit.vitals.bpSystolic !== undefined
-              ? { bpSystolic: visit.vitals.bpSystolic }
-              : {}),
-            ...(visit.vitals.bpDiastolic !== undefined
-              ? { bpDiastolic: visit.vitals.bpDiastolic }
-              : {}),
-            ...(visit.vitals.pulseBpm !== undefined ? { pulseBpm: visit.vitals.pulseBpm } : {}),
-            ...(visit.vitals.spo2Pct !== undefined ? { spo2Pct: visit.vitals.spo2Pct } : {}),
-            ...(visit.vitals.weightKg !== undefined ? { weightKg: visit.vitals.weightKg } : {}),
-            ...(visit.vitals.heightCm !== undefined ? { heightCm: visit.vitals.heightCm } : {}),
-          }
-        : null,
+      vitals:
+        serializedVitals && Object.keys(serializedVitals).length > 0 ? serializedVitals : null,
       createdAt: visit.createdAt.toISOString(),
       updatedAt: visit.updatedAt.toISOString(),
       patient: {

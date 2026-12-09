@@ -58,7 +58,7 @@ function makeUser(roles: Role[], id = 'doc-1', name = 'Dr. Rohan Kulkarni'): Aut
   };
 }
 
-function renderDoctorRoute(user: AuthUser) {
+function renderDoctorRoute(user: AuthUser, initialEntry = '/doctor') {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -80,7 +80,7 @@ function renderDoctorRoute(user: AuthUser) {
 
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/doctor']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <AuthContext.Provider value={value}>
           <AppRoutes />
           <Toaster richColors position="top-right" />
@@ -669,5 +669,173 @@ describe('Phase 5 Client: Doctor Console, Keyboard Nav, Slide-Over & Clinical No
       ),
     ).toBeInTheDocument();
     expect(within(adminSlideOver).queryByLabelText('Private note (doctor-only)')).toBeNull();
+  });
+
+  it('supports Hold inside Now seeing bar, prescription drug validation, filter toggle without false chimes, and /doctor?patientId fallback', async () => {
+    let visits: VisitRecord[] = [
+      makeVisit({
+        id: 'v-now-1',
+        doctorId: 'doc-1',
+        status: 'In Consultation',
+        startedAt: '2026-12-07T09:05:00.000Z',
+      }),
+      makeVisit({
+        id: 'v-other-doc',
+        patientId: 'pat-2',
+        doctorId: 'doc-2',
+        token: 1,
+        status: 'Waiting',
+        patient: {
+          id: 'pat-2',
+          uhid: 'CL-2026-000102',
+          name: 'Suresh Nair',
+          gender: 'male',
+          displayAgeYears: 52,
+          mobile: '+919811110099',
+          allergies: [],
+          statusBadge: 'NEW',
+        },
+        doctor: {
+          id: 'doc-2',
+          name: 'Dr. Kavita Rao',
+          speciality: 'Pediatrics',
+        },
+      }),
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const method = init?.method ?? 'GET';
+
+      if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
+      if (url === '/api/users/doctors') return jsonResponse(DOCTORS_PAYLOAD);
+      if (url.startsWith('/api/visits') && method === 'GET') {
+        const parsed = new URL(url, 'http://localhost');
+        const filterDoc = parsed.searchParams.get('doctorId');
+        const filtered = filterDoc ? visits.filter((v) => v.doctorId === filterDoc) : visits;
+        return jsonResponse({ date: '2026-12-07', visits: filtered, flaggedVisits: [] });
+      }
+      if (url === '/api/clinical-notes/visit/v-now-1') {
+        return jsonResponse({ note: null });
+      }
+      if (url === '/api/patients/pat-1' || url === '/api/patients/pat-99') {
+        const isOffline = url.endsWith('pat-99');
+        return jsonResponse({
+          patient: {
+            id: isOffline ? 'pat-99' : 'pat-1',
+            uhid: isOffline ? 'CL-2026-000199' : 'CL-2026-000101',
+            name: isOffline ? 'Ritu Verma' : 'Asha Menon',
+            gender: 'female',
+            dob: null,
+            ageYears: 33,
+            displayAgeYears: 33,
+            mobile: '+919822223333',
+            altMobile: '',
+            email: '',
+            address: { line: '', city: '', pin: '' },
+            bloodGroup: 'O+',
+            emergencyContact: { name: '', relation: '', mobile: '' },
+            referredBy: '',
+            idProof: null,
+            photoUrl: null,
+            allergies: [],
+            chronicConditions: [],
+            otherMedications: [],
+            otherTreatments: [],
+            consent: { given: true, givenAt: '2026-12-01T00:00:00.000Z', recordedBy: 'Priya' },
+            initialChiefComplaint: '',
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          },
+          summary: {
+            statusBadge: 'RETURNING',
+            firstVisitDate: null,
+            lastVisitDate: null,
+            visitCount: 1,
+            lastDoctor: null,
+            activeTreatmentPlans: [],
+            totalBilledPaise: 0,
+            totalPaidPaise: 0,
+            outstandingBalancePaise: 0,
+            historyTimeline: [],
+          },
+          attachments: [],
+        });
+      }
+      if (
+        url === '/api/treatment-plans/patient/pat-1' ||
+        url === '/api/treatment-plans/patient/pat-99'
+      ) {
+        return jsonResponse({ treatmentPlans: [] });
+      }
+      if (url === '/api/visits/v-now-1/status' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body)) as {
+          status: VisitRecord['status'];
+          reason?: string;
+        };
+        visits = visits.map((v) =>
+          v.id === 'v-now-1' ? { ...v, status: body.status, holdReason: body.reason ?? '' } : v,
+        );
+        return jsonResponse({ visit: visits.find((v) => v.id === 'v-now-1') });
+      }
+      return jsonResponse({});
+    });
+
+    // Admin+Doctor toggles My patients -> All doctors: no false arrival toast for Suresh Nair
+    const view = renderDoctorRoute(makeUser(['admin', 'doctor'], 'doc-1', 'Dr. Rohan Kulkarni'));
+    const nowBar = await screen.findByTestId('now-seeing-bar');
+    expect(await within(nowBar).findByText('Asha Menon')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All doctors' }));
+    const atClinicGroup = await screen.findByTestId('group-at-clinic');
+    expect(await within(atClinicGroup).findByText('Suresh Nair')).toBeInTheDocument();
+    expect(screen.queryByText('Suresh Nair arrived at the clinic')).toBeNull();
+
+    // Hold from inside Now seeing bar renders Hold reason picker right inside Now seeing bar
+    fireEvent.click(within(nowBar).getByRole('button', { name: 'Hold' }));
+    fireEvent.click(within(nowBar).getByRole('button', { name: 'Stepped out' }));
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('group-on-hold')).getByText('Asha Menon'),
+      ).toBeInTheDocument();
+    });
+
+    // Incomplete prescription row shows validation error instead of silently dropping data
+    fireEvent.click(
+      within(screen.getByTestId('doctor-queue-row-v-now-1')).getByRole('button', {
+        name: 'Open record',
+      }),
+    );
+    const slideOver = await screen.findByTestId('patient-detail-slideover');
+    fireEvent.click(await within(slideOver).findByRole('button', { name: 'Add medicine' }));
+    fireEvent.change(within(slideOver).getByLabelText('Dose 1'), { target: { value: '500 mg' } });
+    fireEvent.click(within(slideOver).getByRole('button', { name: 'Save consultation note' }));
+    expect(
+      await within(slideOver).findByText(
+        /Enter a drug name for every prescription row or remove blank rows/,
+      ),
+    ).toBeInTheDocument();
+
+    view.unmount();
+
+    // Global search navigation /doctor?patientId=pat-99 (no visit today) opens slide-over & blocks queue shortcuts
+    renderDoctorRoute(
+      makeUser(['doctor'], 'doc-1', 'Dr. Rohan Kulkarni'),
+      '/doctor?patientId=pat-99',
+    );
+    const globalSlideOver = await screen.findByTestId('patient-detail-slideover');
+    expect(await within(globalSlideOver).findByText('Ritu Verma')).toBeInTheDocument();
+
+    // Queue keyboard shortcut should not select row behind open slide-over
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(screen.getByTestId('doctor-queue-row-v-now-1')).toHaveAttribute(
+      'data-selected',
+      'false',
+    );
+
+    fireEvent.click(within(globalSlideOver).getByRole('tab', { name: 'Today' }));
+    expect(
+      await within(globalSlideOver).findByText(/No active visit for today/),
+    ).toBeInTheDocument();
   });
 });
