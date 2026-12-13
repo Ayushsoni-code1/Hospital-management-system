@@ -1,5 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -38,10 +40,23 @@ const createUserSchema = z.object({
 
 type CreateUserValues = z.infer<typeof createUserSchema>;
 
+interface EditUserState {
+  id: string;
+  name: string;
+  mobile: string;
+  roles: Role[];
+  speciality: string;
+  registrationNo: string;
+}
+
 export function UsersPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { user: currentUser } = useAuth();
+
+  const [editingUser, setEditingUser] = useState<EditUserState | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AuthUser | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users'],
@@ -103,6 +118,7 @@ export function UsersPage() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void qc.invalidateQueries({ queryKey: ['users', 'doctors'] });
       reset();
       toast.success(t('admin.userCreated'));
     },
@@ -110,17 +126,46 @@ export function UsersPage() {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: (input: { id: string; isActive?: boolean; unlock?: boolean }) =>
+    mutationFn: (input: {
+      id: string;
+      name?: string;
+      mobile?: string;
+      roles?: Role[];
+      doctorProfile?: { speciality: string; registrationNo: string };
+      isActive?: boolean;
+      unlock?: boolean;
+    }) =>
       apiFetch<{ user: AuthUser }>(`/api/users/${input.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.mobile !== undefined ? { mobile: input.mobile } : {}),
+          ...(input.roles !== undefined ? { roles: input.roles } : {}),
+          ...(input.doctorProfile !== undefined ? { doctorProfile: input.doctorProfile } : {}),
           ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
           ...(input.unlock ? { unlock: true } : {}),
         }),
       }),
     onSuccess: () => {
+      setEditingUser(null);
+      setEditError(null);
       void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void qc.invalidateQueries({ queryKey: ['users', 'doctors'] });
       toast.success(t('admin.userUpdated'));
+    },
+    onError: (err: Error) => {
+      setEditError(err.message);
+      toast.error(err.message);
+    },
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: (id: string) => apiFetch<{ ok: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void qc.invalidateQueries({ queryKey: ['users', 'doctors'] });
+      toast.success('Staff account soft-deleted.');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -247,7 +292,25 @@ export function UsersPage() {
                       {u.lastLoginAt ? formatDateTimeIST(u.lastLoginAt) : '—'}
                     </td>
                     <td className="py-3 text-right">
-                      <div className="flex justify-end gap-2">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Edit ${u.name}`}
+                          onClick={() => {
+                            setEditError(null);
+                            setEditingUser({
+                              id: u.id,
+                              name: u.name,
+                              mobile: u.mobile,
+                              roles: u.roles,
+                              speciality: u.doctorProfile?.speciality ?? '',
+                              registrationNo: u.doctorProfile?.registrationNo ?? '',
+                            });
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -256,15 +319,26 @@ export function UsersPage() {
                           {t('admin.unlock')}
                         </Button>
                         {u.id !== currentUser?.id && (
-                          <Button
-                            size="sm"
-                            variant={u.isActive ? 'destructive' : 'secondary'}
-                            onClick={() =>
-                              updateUserMutation.mutate({ id: u.id, isActive: !u.isActive })
-                            }
-                          >
-                            {u.isActive ? t('admin.deactivate') : t('admin.activate')}
-                          </Button>
+                          <>
+                            <Button
+                              size="sm"
+                              variant={u.isActive ? 'destructive' : 'secondary'}
+                              onClick={() =>
+                                updateUserMutation.mutate({ id: u.id, isActive: !u.isActive })
+                              }
+                            >
+                              {u.isActive ? t('admin.deactivate') : t('admin.activate')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Delete ${u.name}`}
+                              className="text-red-700"
+                              onClick={() => setDeleteTarget(u)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -275,6 +349,177 @@ export function UsersPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-user-title"
+            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+          >
+            <h3 id="edit-user-title" className="text-base font-semibold text-slate-900">
+              Edit Staff Account
+            </h3>
+            {editError && (
+              <Alert variant="error" role="alert">
+                {editError}
+              </Alert>
+            )}
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="edit-u-name">{t('admin.fullName')}</Label>
+                <Input
+                  id="edit-u-name"
+                  value={editingUser.name}
+                  onChange={(e) =>
+                    setEditingUser((prev) => (prev ? { ...prev, name: e.target.value } : null))
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-u-mobile">{t('admin.mobile')}</Label>
+                <Input
+                  id="edit-u-mobile"
+                  value={editingUser.mobile}
+                  onChange={(e) =>
+                    setEditingUser((prev) => (prev ? { ...prev, mobile: e.target.value } : null))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t('admin.rolesLabel')}</Label>
+                <div className="flex flex-wrap gap-3">
+                  {ROLE_OPTIONS.map((role) => (
+                    <label key={role} className="flex items-center gap-2 text-sm text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={editingUser.roles.includes(role)}
+                        onChange={() =>
+                          setEditingUser((prev) => {
+                            if (!prev) return null;
+                            const next = prev.roles.includes(role)
+                              ? prev.roles.filter((r) => r !== role)
+                              : [...prev.roles, role];
+                            return { ...prev, roles: next };
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                      />
+                      <span>{t(`roles.${role}`)}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              {editingUser.roles.includes('doctor') && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-u-spec">{t('admin.speciality')}</Label>
+                    <Input
+                      id="edit-u-spec"
+                      value={editingUser.speciality}
+                      onChange={(e) =>
+                        setEditingUser((prev) =>
+                          prev ? { ...prev, speciality: e.target.value } : null,
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-u-reg">{t('admin.doctorRegNo')}</Label>
+                    <Input
+                      id="edit-u-reg"
+                      value={editingUser.registrationNo}
+                      onChange={(e) =>
+                        setEditingUser((prev) =>
+                          prev ? { ...prev, registrationNo: e.target.value } : null,
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditingUser(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  editingUser.roles.length === 0 ||
+                  editingUser.name.trim().length < 2 ||
+                  updateUserMutation.isPending
+                }
+                onClick={() =>
+                  updateUserMutation.mutate({
+                    id: editingUser.id,
+                    name: editingUser.name.trim(),
+                    mobile: editingUser.mobile.trim(),
+                    roles: editingUser.roles,
+                    ...(editingUser.roles.includes('doctor')
+                      ? {
+                          doctorProfile: {
+                            speciality: editingUser.speciality.trim(),
+                            registrationNo: editingUser.registrationNo.trim(),
+                          },
+                        }
+                      : {}),
+                  })
+                }
+              >
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Soft Delete User Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-title"
+            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+          >
+            <h3 id="delete-user-title" className="text-base font-semibold text-slate-900">
+              Soft-delete staff account?
+            </h3>
+            <p className="text-sm text-slate-600">
+              {deleteTarget.name} ({deleteTarget.email}) will be deactivated and soft-deleted. Audit
+              history is preserved.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={deleteUserMutation.isPending}
+                onClick={() => deleteUserMutation.mutate(deleteTarget.id)}
+              >
+                Confirm Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

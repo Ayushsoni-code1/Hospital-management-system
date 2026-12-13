@@ -10,20 +10,46 @@ import {
   CardHeader,
   CardTitle,
 } from '../../components/ui/Card';
+import { Input } from '../../components/ui/Input';
+import { Label } from '../../components/ui/Label';
 import { apiFetch } from '../../lib/api';
 import { formatDateTimeIST } from '../../lib/format';
 import type { AuditLogEntry } from '../../types/settings';
 
+const ENTITY_OPTIONS = [
+  '',
+  'Patient',
+  'Visit',
+  'ClinicalNote',
+  'Invoice',
+  'Payment',
+  'InstallmentPlan',
+  'Service',
+  'ShowcaseCase',
+  'ClinicSettings',
+  'User',
+  'Attachment',
+];
+
 export function AuditLogsPage() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  const [entityFilter, setEntityFilter] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
 
   const auditQuery = useQuery({
-    queryKey: ['admin', 'audit-logs', page],
-    queryFn: () =>
-      apiFetch<{ items: AuditLogEntry[]; total: number; page: number; limit: number }>(
-        `/api/audit-logs?page=${page}&limit=25`,
-      ),
+    queryKey: ['admin', 'audit-logs', page, entityFilter, actionFilter],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: '25',
+      });
+      if (entityFilter.trim()) params.set('entity', entityFilter.trim());
+      if (actionFilter.trim()) params.set('action', actionFilter.trim());
+      return apiFetch<{ items: AuditLogEntry[]; total: number; page: number; limit: number }>(
+        `/api/audit-logs?${params.toString()}`,
+      );
+    },
   });
 
   const items = auditQuery.data?.items ?? [];
@@ -31,11 +57,68 @@ export function AuditLogsPage() {
   const totalPages = Math.max(1, Math.ceil(total / 25));
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <Card>
         <CardHeader>
-          <CardTitle>{t('admin.auditTitle')}</CardTitle>
-          <CardDescription>{t('admin.auditSubtitle')}</CardDescription>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <CardTitle>{t('admin.auditTitle')}</CardTitle>
+              <CardDescription>{t('admin.auditSubtitle')}</CardDescription>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="audit-entity-filter" className="text-xs">
+                  Entity
+                </Label>
+                <select
+                  id="audit-entity-filter"
+                  value={entityFilter}
+                  onChange={(e) => {
+                    setEntityFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900"
+                >
+                  <option value="">All entities</option>
+                  {ENTITY_OPTIONS.filter(Boolean).map((ent) => (
+                    <option key={ent} value={ent}>
+                      {ent}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="audit-action-filter" className="text-xs">
+                  Action
+                </Label>
+                <Input
+                  id="audit-action-filter"
+                  value={actionFilter}
+                  onChange={(e) => {
+                    setActionFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="e.g. showcase.approve"
+                  className="h-9 w-44 text-xs"
+                />
+              </div>
+              {(entityFilter || actionFilter) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 text-xs"
+                  onClick={() => {
+                    setEntityFilter('');
+                    setActionFilter('');
+                    setPage(1);
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           {auditQuery.isError && (
@@ -55,6 +138,7 @@ export function AuditLogsPage() {
                     <th className="py-2 pr-4">{t('admin.auditColumns.actor')}</th>
                     <th className="py-2 pr-4">{t('admin.auditColumns.action')}</th>
                     <th className="py-2 pr-4">{t('admin.auditColumns.entity')}</th>
+                    <th className="py-2 pr-4">Details</th>
                     <th className="py-2">{t('admin.auditColumns.ip')}</th>
                   </tr>
                 </thead>
@@ -71,6 +155,9 @@ export function AuditLogsPage() {
                         {entry.action}
                       </td>
                       <td className="py-2.5 pr-4 text-slate-700">{entry.entity}</td>
+                      <td className="max-w-xs truncate py-2.5 pr-4 font-mono text-xs text-slate-500">
+                        {entry.diff ? JSON.stringify(entry.diff) : '—'}
+                      </td>
                       <td className="py-2.5 font-mono text-xs text-slate-500">{entry.ip}</td>
                     </tr>
                   ))}

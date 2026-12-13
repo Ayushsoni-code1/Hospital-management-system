@@ -70,15 +70,25 @@ function resolveSafePath(storageKey: string): string {
 export interface SaveUploadOptions {
   strictImageValidation?: boolean;
   allowedMimes?: readonly AllowedMime[];
+  maxDimension?: number;
 }
 
 async function stripImageExif(
   buffer: Buffer,
   mime: Exclude<AllowedMime, 'application/pdf'>,
   strictImageValidation: boolean,
+  maxDimension?: number,
 ): Promise<Buffer> {
   try {
-    const pipeline = sharp(buffer, { failOn: 'error' }).rotate();
+    let pipeline = sharp(buffer, { failOn: 'error' }).rotate();
+    if (maxDimension && maxDimension > 0) {
+      pipeline = pipeline.resize({
+        width: maxDimension,
+        height: maxDimension,
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+    }
     if (mime === 'image/jpeg') {
       return await pipeline.jpeg({ quality: 90 }).toBuffer();
     }
@@ -123,7 +133,12 @@ export async function saveUploadedBuffer(
   const processedBuffer =
     detected === 'application/pdf'
       ? buffer
-      : await stripImageExif(buffer, detected, Boolean(options?.strictImageValidation));
+      : await stripImageExif(
+          buffer,
+          detected,
+          Boolean(options?.strictImageValidation),
+          options?.maxDimension,
+        );
 
   const scan = await virusScanner(processedBuffer, detected);
   if (!scan.clean) {

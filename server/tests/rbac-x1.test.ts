@@ -73,6 +73,21 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: '/api/settings/stamp',
         expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 400, adminDoctor: 400 },
       },
+      {
+        method: 'get',
+        path: '/api/settings/kiosk-tokens',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/settings/kiosk-tokens',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'post',
+        path: `/api/settings/kiosk-tokens/${sampleId}/revoke`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
       // Users
       {
         method: 'get',
@@ -351,32 +366,83 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: '/api/installments',
         expected: { unauth: 401, receptionist: 400, doctor: 403, admin: 400, adminDoctor: 400 },
       },
-      // Showcase (X1: receptionist NEVER reads showcase drafts; only admin approves/withdraws)
+      // Showcase (Phase 8 active; X1: receptionist NEVER reads showcase drafts; only admin approves/withdraws/deletes)
       {
         method: 'get',
         path: '/api/showcase/drafts',
-        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/showcase',
+        expected: { unauth: 401, receptionist: 403, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: `/api/showcase/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: '/api/showcase',
-        expected: { unauth: 401, receptionist: 403, doctor: 501, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'patch',
+        path: `/api/showcase/${sampleId}`,
+        body: { title: 'Updated Case Title' },
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/images`,
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/consent-file`,
+        expected: { unauth: 401, receptionist: 403, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/submit`,
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: `/api/showcase/${sampleId}/approve`,
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/showcase/${sampleId}/unpublish`,
+        expected: { unauth: 401, receptionist: 403, doctor: 404, admin: 404, adminDoctor: 404 },
       },
       {
         method: 'post',
         path: `/api/showcase/${sampleId}/withdraw-consent`,
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
-      // Reports (admin only)
+      {
+        method: 'delete',
+        path: `/api/showcase/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
+      // Reports (Phase 8 active; admin only)
       {
         method: 'get',
         path: '/api/reports/daily-collection',
-        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 501, adminDoctor: 501 },
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/reports/dues',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'get',
+        path: '/api/reports/patient-counts',
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 200, adminDoctor: 200 },
       },
     ];
 

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Images,
   PauseCircle,
   Play,
   Radio,
@@ -44,6 +45,7 @@ import {
 import { useAuth } from '../auth/authContextStore';
 import { VisitStatusBadge } from '../visits/VisitStatusBadge';
 import { WaitTimer } from '../visits/WaitTimer';
+import { InConsultationShowcaseModal } from '../showcase/InConsultationShowcaseModal';
 import { PatientDetailSlideOver, type SlideOverTab } from './PatientDetailSlideOver';
 
 const CHIME_MUTED_STORAGE_KEY = 'clinic_doctor_chime_muted';
@@ -295,6 +297,7 @@ export function DoctorPage() {
   const [otherHoldText, setOtherHoldText] = useState('');
   const [completingVisitId, setCompletingVisitId] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [showcaseModalOpen, setShowcaseModalOpen] = useState(false);
   const [slideOverState, setSlideOverState] = useState<{
     visitId: string;
     initialTab: SlideOverTab;
@@ -579,7 +582,7 @@ export function DoctorPage() {
   // Keyboard shortcuts: ArrowUp, ArrowDown, Enter (Send inside), H (Hold), Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (activeSlideOverPatientId || completingVisitId) return;
+      if (activeSlideOverPatientId || completingVisitId || showcaseModalOpen) return;
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingElement(e.target)) return;
 
       if (e.key === 'Escape') {
@@ -664,6 +667,7 @@ export function DoctorPage() {
   }, [
     activeSlideOverPatientId,
     completingVisitId,
+    showcaseModalOpen,
     orderedActiveVisits,
     selectedVisitId,
     isDoctor,
@@ -996,6 +1000,17 @@ export function DoctorPage() {
                 type="button"
                 size="sm"
                 variant="outline"
+                onClick={() => setShowcaseModalOpen(true)}
+                className="h-8 gap-1.5 px-2.5 text-xs"
+              >
+                <Images className="h-3.5 w-3.5 text-teal-700" />
+                <span>{t('showcase.openConsultViewer')}</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
                 onClick={toggleChimeMuted}
                 className="h-8 gap-1.5 px-2.5 text-xs"
               >
@@ -1321,6 +1336,9 @@ export function DoctorPage() {
             });
           }}
         />
+      )}
+      {showcaseModalOpen && (
+        <InConsultationShowcaseModal onClose={() => setShowcaseModalOpen(false)} />
       )}
     </div>
   );

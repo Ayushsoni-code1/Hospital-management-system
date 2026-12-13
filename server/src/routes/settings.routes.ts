@@ -1,10 +1,16 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRoles } from '../middleware/authorize.js';
 import { uploadSingleFile } from '../middleware/upload.js';
-import { validateBody } from '../middleware/validate.js';
+import { validateBody, validateParams } from '../middleware/validate.js';
 import { recordAudit } from '../services/audit.service.js';
+import {
+  createKioskToken,
+  listKioskTokens,
+  revokeKioskToken,
+} from '../services/kioskToken.service.js';
 import { ensureDefaultClinicSettings } from '../services/seed.service.js';
 import { createSignedReadUrl, saveUploadedBuffer } from '../services/storage.service.js';
 import { BadRequestError } from '../utils/errors.js';
@@ -39,6 +45,18 @@ const updateSettingsSchema = z
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided for update',
   });
+
+const createKioskTokenSchema = z
+  .object({
+    label: z.string().trim().min(2, 'Kiosk label is required').max(80),
+  })
+  .strict();
+
+const kioskTokenParamsSchema = z.object({
+  tokenId: z
+    .string()
+    .refine((val) => mongoose.Types.ObjectId.isValid(val), 'Invalid kiosk token ID'),
+});
 
 function serializeSettings(
   settings: Awaited<ReturnType<typeof ensureDefaultClinicSettings>>['settings'],
@@ -166,3 +184,40 @@ settingsRouter.post('/stamp', requireRoles('admin'), uploadSingleFile, async (re
 
   res.json({ settings: serializeSettings(settings) });
 });
+
+settingsRouter.get('/kiosk-tokens', requireRoles('admin'), async (_req, res) => {
+  const kioskTokens = await listKioskTokens();
+  res.json({ kioskTokens });
+});
+
+settingsRouter.post(
+  '/kiosk-tokens',
+  requireRoles('admin'),
+  validateBody(createKioskTokenSchema),
+  async (req, res) => {
+    const { label } = req.body as z.infer<typeof createKioskTokenSchema>;
+    const created = await createKioskToken(label, req.auth!, {
+      ip: req.ip ?? 'unknown',
+      userAgent: req.get('user-agent'),
+    });
+    res.status(201).json({
+      token: created.token,
+      kioskToken: created.kioskToken,
+      displayPath: `/showcase/display?token=${encodeURIComponent(created.token)}`,
+    });
+  },
+);
+
+settingsRouter.post(
+  '/kiosk-tokens/:tokenId/revoke',
+  requireRoles('admin'),
+  validateParams(kioskTokenParamsSchema),
+  async (req, res) => {
+    const { tokenId } = res.locals.params as z.infer<typeof kioskTokenParamsSchema>;
+    const kioskToken = await revokeKioskToken(tokenId, req.auth!, {
+      ip: req.ip ?? 'unknown',
+      userAgent: req.get('user-agent'),
+    });
+    res.json({ kioskToken });
+  },
+);

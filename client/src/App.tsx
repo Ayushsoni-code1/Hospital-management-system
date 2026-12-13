@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AdminSettingsPage } from './features/admin/AdminSettingsPage';
 import { AuditLogsPage } from './features/admin/AuditLogsPage';
+import { ReportsPage } from './features/admin/ReportsPage';
 import { ServicesAndBillingPage } from './features/admin/ServicesAndBillingPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { getDefaultRouteForRoles, useAuth } from './features/auth/authContextStore';
@@ -13,6 +14,11 @@ import { VerifyInvoicePage } from './features/billing/VerifyInvoicePage';
 import { DoctorPage } from './features/doctor/DoctorPage';
 import { AppShell } from './features/layout/AppShell';
 import { ReceptionPage } from './features/reception/ReceptionPage';
+import {
+  PublicShowcaseDisabledPage,
+  PublicShowcasePage,
+} from './features/showcase/PublicShowcasePage';
+import { ShowcaseDisplayPage } from './features/showcase/ShowcaseDisplayPage';
 import { ShowcasePage } from './features/showcase/ShowcasePage';
 import { queryClient } from './lib/queryClient';
 
@@ -27,11 +33,40 @@ function HomeRedirect() {
   return <Navigate to={getDefaultRouteForRoles(user.roles)} replace />;
 }
 
+function ShowcaseRouteHandler() {
+  const { user, isLoading, publicSettings, hasAnyRole } = useAuth();
+  if (isLoading) {
+    return null;
+  }
+  if (user && hasAnyRole(['doctor', 'admin'])) {
+    return (
+      <AppShell>
+        <ShowcasePage />
+      </AppShell>
+    );
+  }
+  if (publicSettings?.showcasePublic) {
+    return <PublicShowcasePage />;
+  }
+  if (user) {
+    return (
+      <ProtectedRoute allowedRoles={['doctor', 'admin']}>
+        <AppShell>
+          <ShowcasePage />
+        </AppShell>
+      </ProtectedRoute>
+    );
+  }
+  return <PublicShowcaseDisabledPage />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/verify/:token" element={<VerifyInvoicePage />} />
+      <Route path="/showcase/display" element={<ShowcaseDisplayPage />} />
+      <Route path="/showcase" element={<ShowcaseRouteHandler />} />
 
       <Route
         path="/reception"
@@ -56,22 +91,22 @@ export function AppRoutes() {
       />
 
       <Route
-        path="/showcase"
+        path="/admin/services"
         element={
-          <ProtectedRoute allowedRoles={['doctor', 'admin']}>
+          <ProtectedRoute allowedRoles={['admin']}>
             <AppShell>
-              <ShowcasePage />
+              <ServicesAndBillingPage />
             </AppShell>
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/admin/services"
+        path="/admin/reports"
         element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AppShell>
-              <ServicesAndBillingPage />
+              <ReportsPage />
             </AppShell>
           </ProtectedRoute>
         }

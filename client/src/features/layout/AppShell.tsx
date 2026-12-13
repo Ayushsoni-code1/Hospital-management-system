@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  BarChart3,
   Building2,
   ClipboardList,
   Images,
@@ -58,6 +59,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: 'nav.adminServices',
     roles: ['admin'],
     icon: IndianRupee,
+  },
+  {
+    to: '/admin/reports',
+    labelKey: 'nav.adminReports',
+    roles: ['admin'],
+    icon: BarChart3,
   },
   {
     to: '/admin/settings',
