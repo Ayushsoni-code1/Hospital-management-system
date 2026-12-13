@@ -9,5 +9,6 @@ uploads/
 *.log
 playwright-report/
 test-results/
+e2e/.tmp-uploads/
 .DS_Store
 Thumbs.db

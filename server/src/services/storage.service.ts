@@ -79,6 +79,15 @@ export function setS3ClientForTest(client: S3Client | null): void {
   s3ClientInstance = client;
 }
 
+export function destroyStorageClients(): void {
+  if (s3ClientInstance) {
+    if (typeof s3ClientInstance.destroy === 'function') {
+      s3ClientInstance.destroy();
+    }
+    s3ClientInstance = null;
+  }
+}
+
 function assertValidStorageKey(storageKey: string): void {
   if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(storageKey)) {
     throw new BadRequestError('Invalid storage key');

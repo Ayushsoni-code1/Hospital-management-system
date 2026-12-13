@@ -6,6 +6,7 @@ import { User } from './models/User.js';
 import { initSocketServer } from './realtime/socket.js';
 import { setSocketServer } from './realtime/socketBus.js';
 import { ensureDefaultClinicSettings, seedDemoClinicData } from './services/seed.service.js';
+import { destroyStorageClients } from './services/storage.service.js';
 import { startMidnightRolloverScheduler } from './services/visit.service.js';
 import { logger } from './utils/logger.js';
 
@@ -51,6 +52,7 @@ async function bootstrap() {
     void io.close();
     server.close(async () => {
       await disconnectDatabase();
+      destroyStorageClients();
       process.exit(0);
     });
   };

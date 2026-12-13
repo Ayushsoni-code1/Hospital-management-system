@@ -1,6 +1,7 @@
 import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import { env } from '../config/env.js';
 import { seedDemoClinicData } from '../services/seed.service.js';
+import { destroyStorageClients } from '../services/storage.service.js';
 
 async function run() {
   if (env.USE_MEMORY_DB) {
@@ -31,6 +32,7 @@ async function run() {
   }
 
   await disconnectDatabase();
+  destroyStorageClients();
 }
 
 run().catch((err) => {

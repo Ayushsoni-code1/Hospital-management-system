@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../src/App';
 import { AuthContext, type AuthContextValue } from '../src/features/auth/authContextStore';
+import { apiFetch, setClientCsrfToken } from '../src/lib/api';
 import type { AuthUser, Role } from '../src/types/auth';
 
 function makeUser(roles: Role[], name = 'Test Staff'): AuthUser {
@@ -150,5 +151,48 @@ describe('Client Auth and UI RBAC (X1)', () => {
     expect(screen.getByText('Clinic Settings')).toBeInTheDocument();
     expect(screen.getByText('Staff & Users')).toBeInTheDocument();
     expect(screen.getByText('Audit Log')).toBeInTheDocument();
+  });
+
+  it('recovers from 403 CSRF_INVALID by force-fetching /api/auth/csrf even if a stale cookie remains', async () => {
+    document.cookie = 'clinic_csrf_token=stale-nonce.stale-sig; path=/';
+    setClientCsrfToken(null);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'CSRF_INVALID', message: 'Bad CSRF' } }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ csrfToken: 'fresh-nonce.fresh-sig' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const res = await apiFetch<{ ok: boolean }>('/api/patients', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Test' }),
+      });
+      expect(res.ok).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/auth/csrf');
+      const retryHeaders = fetchMock.mock.calls[2]?.[1]?.headers as Headers;
+      expect(retryHeaders.get('X-CSRF-Token')).toBe('fresh-nonce.fresh-sig');
+    } finally {
+      vi.unstubAllGlobals();
+      setClientCsrfToken(null);
+      document.cookie = 'clinic_csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    }
   });
 });

@@ -15,6 +15,7 @@ import { User } from '../src/models/User.js';
 import { Visit } from '../src/models/Visit.js';
 import { seedDemoClinicData } from '../src/services/seed.service.js';
 import {
+  destroyStorageClients,
   readStoredObject,
   saveUploadedBuffer,
   setS3ClientForTest,
@@ -22,9 +23,11 @@ import {
 
 describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () => {
   afterEach(() => {
+    destroyStorageClients();
     setS3ClientForTest(null);
     (env as { STORAGE_PROVIDER: 'local' | 's3' }).STORAGE_PROVIDER = 'local';
     (env as { SERVE_CLIENT: boolean | undefined }).SERVE_CLIENT = undefined;
+    (env as { IS_COOKIE_SECURE: boolean }).IS_COOKIE_SECURE = false;
   });
 
   it('idempotently seeds 3 users, 30 fake patients, visits, integer-paise invoices/installments, and 3 showcase cases', async () => {
@@ -107,8 +110,12 @@ describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () 
     expect(prodHttpOverride.IS_COOKIE_SECURE).toBe(false);
     expect(prodHttpOverride.STORAGE_PROVIDER).toBe('s3');
 
+    let destroyed = false;
     const bucketStore = new Map<string, Buffer>();
     const fakeS3Client = {
+      destroy: () => {
+        destroyed = true;
+      },
       send: async (command: {
         constructor: { name: string };
         input: { Key?: string; Body?: Buffer };
@@ -157,9 +164,12 @@ describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () 
     await expect(readStoredObject('00000000-0000-0000-0000-000000000000.png')).rejects.toThrow(
       /File not found/,
     );
+
+    destroyStorageClients();
+    expect(destroyed).toBe(true);
   });
 
-  it('serves built SPA fallback when SERVE_CLIENT=true while returning JSON 404 for unknown /api routes', async () => {
+  it('serves built SPA fallback when SERVE_CLIENT=true while returning 404 for unknown /api and /assets routes', async () => {
     const clientDistIndex = path.resolve(process.cwd(), '../client/dist/index.html');
     const altDistIndex = path.resolve(process.cwd(), 'client/dist/index.html');
     const hasDist = fs.existsSync(clientDistIndex) || fs.existsSync(altDistIndex);
@@ -168,12 +178,22 @@ describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () 
     }
 
     (env as { SERVE_CLIENT: boolean | undefined }).SERVE_CLIENT = true;
-    const app = createApp();
+    (env as { IS_COOKIE_SECURE: boolean }).IS_COOKIE_SECURE = false;
+    const httpApp = createApp();
 
-    const spaRes = await request(app).get('/reception').expect(200);
+    const spaRes = await request(httpApp).get('/reception').expect(200);
     expect(spaRes.headers['content-type']).toContain('text/html');
+    expect(spaRes.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
 
-    const api404 = await request(app).get('/api/does-not-exist').expect(404);
+    const missingAssetRes = await request(httpApp).get('/assets/nonexistent-bundle.js').expect(404);
+    expect((missingAssetRes.body as { error: { code: string } }).error.code).toBe('NOT_FOUND');
+
+    const api404 = await request(httpApp).get('/api/does-not-exist').expect(404);
     expect((api404.body as { error: { code: string } }).error.code).toBe('NOT_FOUND');
+
+    (env as { IS_COOKIE_SECURE: boolean }).IS_COOKIE_SECURE = true;
+    const httpsApp = createApp();
+    const httpsRes = await request(httpsApp).get('/api/health').expect(200);
+    expect(httpsRes.headers['content-security-policy']).toContain('upgrade-insecure-requests');
   });
 });

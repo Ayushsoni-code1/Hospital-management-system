@@ -59,6 +59,8 @@ export function createApp() {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
           'img-src': ["'self'", 'data:', 'blob:'],
           'connect-src': ["'self'", 'ws:', 'wss:', ...env.CLIENT_ORIGINS],
+          // Avoid forcing https:// subresource upgrades when running plain HTTP (e.g. local Docker demo)
+          'upgrade-insecure-requests': env.IS_COOKIE_SECURE ? [] : null,
         },
       },
     }),
@@ -131,7 +133,8 @@ export function createApp() {
       if (
         req.path.startsWith('/api/') ||
         req.path === '/api' ||
-        req.path.startsWith('/socket.io')
+        req.path.startsWith('/socket.io') ||
+        req.path.startsWith('/assets/')
       ) {
         next();
         return;

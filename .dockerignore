@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+**/dist
+uploads
+**/uploads
+e2e/.tmp-uploads
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+coverage
+playwright-report
+test-results
+*.log

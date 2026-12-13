@@ -26,12 +26,14 @@ export function setClientCsrfToken(token: string | null): void {
   cachedCsrfToken = token;
 }
 
-export async function ensureCsrfToken(): Promise<string> {
-  if (cachedCsrfToken) return cachedCsrfToken;
-  const fromCookie = readCsrfCookie();
-  if (fromCookie) {
-    cachedCsrfToken = fromCookie;
-    return fromCookie;
+export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    if (cachedCsrfToken) return cachedCsrfToken;
+    const fromCookie = readCsrfCookie();
+    if (fromCookie) {
+      cachedCsrfToken = fromCookie;
+      return fromCookie;
+    }
   }
   const response = await fetch('/api/auth/csrf', {
     method: 'GET',
@@ -130,7 +132,7 @@ export async function apiFetch<T>(
     MUTATING_METHODS.has(method)
   ) {
     cachedCsrfToken = null;
-    await ensureCsrfToken();
+    await ensureCsrfToken(true);
     return apiFetch<T>(path, { ...options, skipRetry: true });
   }
 

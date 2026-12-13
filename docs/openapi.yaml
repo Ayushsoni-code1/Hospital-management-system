@@ -1320,6 +1320,62 @@ paths:
         '201':
           description: Image uploaded
 
+  /api/showcase/{id}/images/{imageId}:
+    patch:
+      tags: [Showcase]
+      summary: Update showcase image caption, alt text, or kind (owner or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: imageId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                caption:
+                  type: string
+                alt:
+                  type: string
+                kind:
+                  type: string
+                  enum: [before, after]
+      responses:
+        '200':
+          description: Image metadata updated
+    delete:
+      tags: [Showcase]
+      summary: Remove showcase image (owner or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: imageId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image removed
+
   /api/showcase/{id}/consent-file:
     post:
       tags: [Showcase]
