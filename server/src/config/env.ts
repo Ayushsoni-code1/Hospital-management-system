@@ -38,9 +38,39 @@ const envSchema = z
     COOKIE_SECURE: z
       .enum(['true', 'false'])
       .optional()
-      .transform((val) => val === 'true'),
+      .transform((val) => (val === undefined ? undefined : val === 'true')),
     IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
+    STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
     STORAGE_LOCAL_DIR: z.string().min(1).default('./uploads'),
+    S3_ENDPOINT: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    S3_REGION: z.string().trim().min(1).default('ap-south-1'),
+    S3_BUCKET: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    S3_ACCESS_KEY_ID: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    S3_SECRET_ACCESS_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    S3_FORCE_PATH_STYLE: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((val) => val === 'true'),
+    SERVE_CLIENT: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((val) => (val === undefined ? undefined : val === 'true')),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   })
   .superRefine((data, ctx) => {
@@ -79,6 +109,40 @@ const envSchema = z
         message: 'MONGODB_URI is required when USE_MEMORY_DB is false or in production',
       });
     }
+    if (data.S3_ENDPOINT) {
+      try {
+        new URL(data.S3_ENDPOINT);
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ENDPOINT'],
+          message: `Invalid S3_ENDPOINT URL: ${data.S3_ENDPOINT}`,
+        });
+      }
+    }
+    if (data.STORAGE_PROVIDER === 's3') {
+      if (!data.S3_BUCKET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_BUCKET'],
+          message: 'S3_BUCKET is required when STORAGE_PROVIDER=s3',
+        });
+      }
+      if (!data.S3_ACCESS_KEY_ID) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY_ID'],
+          message: 'S3_ACCESS_KEY_ID is required when STORAGE_PROVIDER=s3',
+        });
+      }
+      if (!data.S3_SECRET_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_ACCESS_KEY'],
+          message: 'S3_SECRET_ACCESS_KEY is required when STORAGE_PROVIDER=s3',
+        });
+      }
+    }
   });
 
 export type EnvConfig = Omit<z.infer<typeof envSchema>, 'CLIENT_ORIGIN'> & {
@@ -104,10 +168,18 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig 
     SIGNED_URL_SECRET: parsed.SIGNED_URL_SECRET,
     COOKIE_SECURE: parsed.COOKIE_SECURE,
     IDLE_TIMEOUT_MINUTES: parsed.IDLE_TIMEOUT_MINUTES,
+    STORAGE_PROVIDER: parsed.STORAGE_PROVIDER,
     STORAGE_LOCAL_DIR: parsed.STORAGE_LOCAL_DIR,
+    S3_ENDPOINT: parsed.S3_ENDPOINT,
+    S3_REGION: parsed.S3_REGION,
+    S3_BUCKET: parsed.S3_BUCKET,
+    S3_ACCESS_KEY_ID: parsed.S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY: parsed.S3_SECRET_ACCESS_KEY,
+    S3_FORCE_PATH_STYLE: parsed.S3_FORCE_PATH_STYLE,
+    SERVE_CLIENT: parsed.SERVE_CLIENT,
     LOG_LEVEL: parsed.LOG_LEVEL,
     CLIENT_ORIGINS: origins,
-    IS_COOKIE_SECURE: parsed.NODE_ENV === 'production' || parsed.COOKIE_SECURE,
+    IS_COOKIE_SECURE: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === 'production',
   };
 }
 

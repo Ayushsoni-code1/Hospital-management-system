@@ -1,0 +1,1436 @@
+openapi: 3.0.3
+info:
+  title: Clinic Management System API
+  version: 0.1.0
+  description: >
+    Outpatient Clinic Management System API with role-based access control (receptionist, doctor, admin),
+    atomic MongoDB replica-set transactions, integer-paise billing, real-time Socket.IO queue updates,
+    consent-gated anonymized showcase, and DPDP-aligned audit logging.
+servers:
+  - url: http://localhost:4000
+    description: Local API server
+tags:
+  - name: Health
+  - name: Auth
+  - name: Settings
+  - name: Users
+  - name: AuditLogs
+  - name: Files
+  - name: Patients
+  - name: Visits
+  - name: ClinicalNotes
+  - name: Attachments
+  - name: TreatmentPlans
+  - name: Services
+  - name: Invoices
+  - name: Payments
+  - name: Installments
+  - name: Showcase
+  - name: Reports
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: clinic_access_token
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+    kioskToken:
+      type: apiKey
+      in: header
+      name: X-Kiosk-Token
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true
+    Role:
+      type: string
+      enum: [receptionist, doctor, admin]
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        mobile:
+          type: string
+          example: '+919800000001'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        doctorProfile:
+          nullable: true
+          type: object
+          properties:
+            speciality:
+              type: string
+            registrationNo:
+              type: string
+            allowSignatureOnBills:
+              type: boolean
+            hasSignature:
+              type: boolean
+            signatureUrl:
+              type: string
+              nullable: true
+        isActive:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+    Patient:
+      type: object
+      properties:
+        id:
+          type: string
+        uhid:
+          type: string
+          example: CL-2026-000001
+        name:
+          type: string
+        gender:
+          type: string
+          enum: [male, female, other]
+        dob:
+          type: string
+          format: date-time
+          nullable: true
+        ageYears:
+          type: integer
+          nullable: true
+        displayAgeYears:
+          type: integer
+          nullable: true
+        mobile:
+          type: string
+          example: '+919876543210'
+        allergies:
+          type: array
+          items:
+            type: string
+        chronicConditions:
+          type: array
+          items:
+            type: string
+    Visit:
+      type: object
+      properties:
+        id:
+          type: string
+        patientId:
+          type: string
+        doctorId:
+          type: string
+        date:
+          type: string
+          example: '2026-12-13'
+        token:
+          type: integer
+          nullable: true
+        type:
+          type: string
+          enum: [new, follow-up]
+        chiefComplaint:
+          type: string
+        status:
+          type: string
+          enum:
+            [Expected, Arrived, Waiting, On Hold, In Consultation, Completed, Cancelled, No-show]
+        holdReason:
+          type: string
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [invoice, credit_note]
+        invoiceNo:
+          type: string
+          nullable: true
+          example: INV/2026-27/0001
+        invoiceRef:
+          type: string
+        financialYear:
+          type: string
+          example: 2026-27
+        subtotalPaise:
+          type: integer
+        discountPaise:
+          type: integer
+        taxPaise:
+          type: integer
+        totalPaise:
+          type: integer
+        paidPaise:
+          type: integer
+        balancePaise:
+          type: integer
+        paymentStatus:
+          type: string
+          enum: [PAID, PARTLY PAID, DUE]
+        status:
+          type: string
+          enum: [draft, finalized, cancelled]
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+        receiptNo:
+          type: string
+          example: REC/2026-27/0001
+        invoiceId:
+          type: string
+        patientId:
+          type: string
+        amountPaise:
+          type: integer
+        mode:
+          type: string
+          enum: [cash, upi, card, bank_transfer, cheque]
+        paidAt:
+          type: string
+          format: date-time
+        reversalRequestStatus:
+          type: string
+          enum: [none, pending, approved, rejected]
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  env:
+                    type: string
+                  tz:
+                    type: string
+                  storage:
+                    type: string
+
+  /api/auth/csrf:
+    get:
+      tags: [Auth]
+      summary: Issue signed CSRF cookie & token
+      responses:
+        '200':
+          description: CSRF token issued
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password (rate limited 5/15m, lockout at 10 failures)
+      security:
+        - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated user & rotated CSRF token
+        '401':
+          description: Invalid credentials
+        '423':
+          description: Account locked
+        '429':
+          description: Rate limited
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token and issue fresh access token
+      security:
+        - csrfToken: []
+      responses:
+        '200':
+          description: Session refreshed
+        '401':
+          description: Missing, expired, or idle session
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke active session and clear auth cookies
+      security:
+        - csrfToken: []
+      responses:
+        '200':
+          description: Logged out
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user profile
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current user
+
+  /api/settings/public:
+    get:
+      tags: [Settings]
+      summary: Public clinic branding (name, logoUrl, showcasePublic)
+      responses:
+        '200':
+          description: Public settings
+
+  /api/settings:
+    get:
+      tags: [Settings]
+      summary: Get clinic settings (authenticated staff)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Clinic settings
+    patch:
+      tags: [Settings]
+      summary: Update clinic settings (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Updated settings
+
+  /api/settings/logo:
+    post:
+      tags: [Settings]
+      summary: Upload clinic logo image (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Logo uploaded
+
+  /api/settings/stamp:
+    post:
+      tags: [Settings]
+      summary: Upload clinic stamp image (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Stamp uploaded
+
+  /api/settings/kiosk-tokens:
+    get:
+      tags: [Settings]
+      summary: List kiosk display tokens (Admin only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Kiosk tokens list
+    post:
+      tags: [Settings]
+      summary: Create revocable kiosk display token (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Kiosk token created (raw token shown once)
+
+  /api/settings/kiosk-tokens/{tokenId}/revoke:
+    post:
+      tags: [Settings]
+      summary: Revoke a kiosk display token immediately (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: tokenId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kiosk token revoked
+
+  /api/users/doctors:
+    get:
+      tags: [Users]
+      summary: List active doctors (authenticated staff)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Active doctors
+
+  /api/users/me/signature:
+    post:
+      tags: [Users]
+      summary: Upload own signature image (Doctor role)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Signature uploaded
+    patch:
+      tags: [Users]
+      summary: Toggle allowSignatureOnBills preference (Doctor role)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Preference updated
+
+  /api/users:
+    get:
+      tags: [Users]
+      summary: List all staff users (Admin only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Users list
+    post:
+      tags: [Users]
+      summary: Create staff account (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: User created
+
+  /api/users/{id}:
+    patch:
+      tags: [Users]
+      summary: Update staff roles, profile, active status, or unlock (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User updated
+    delete:
+      tags: [Users]
+      summary: Soft-delete staff user (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User soft-deleted
+
+  /api/audit-logs:
+    get:
+      tags: [AuditLogs]
+      summary: Paginated append-only security audit log (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: entity
+          schema:
+            type: string
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Audit log entries
+
+  /api/files/signed/{token}:
+    get:
+      tags: [Files]
+      summary: Stream private stored object via short-lived HMAC-signed token
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Binary file stream
+        '403':
+          description: Expired or invalid signed token
+
+  /api/patients:
+    get:
+      tags: [Patients]
+      summary: Typo-tolerant search by name, +91 mobile, or UHID
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Matching patients with NEW/RETURNING badges
+    post:
+      tags: [Patients]
+      summary: Register patient with atomic UHID, consent, and optional duplicate override
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Patient created
+        '409':
+          description: Potential duplicate warning unless confirmDuplicate=true
+
+  /api/patients/check-duplicates:
+    post:
+      tags: [Patients]
+      summary: Non-blocking duplicate lookup by mobile, name, and dob
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '200':
+          description: Candidate duplicate matches
+
+  /api/patients/{id}:
+    get:
+      tags: [Patients]
+      summary: Get patient profile, visit/treatment summary (no privateNote), and attachments
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Patient detail & summary
+    patch:
+      tags: [Patients]
+      summary: Update patient demographics/allergies/conditions
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Patient updated
+    delete:
+      tags: [Patients]
+      summary: Soft-delete patient (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/patients/{id}/other-treatments:
+    patch:
+      tags: [Patients]
+      summary: Add, update, or remove external medications and treatments
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated patient
+
+  /api/patients/{id}/photo:
+    post:
+      tags: [Patients]
+      summary: Upload EXIF-stripped patient photo
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Photo uploaded
+
+  /api/visits:
+    get:
+      tags: [Visits]
+      summary: List live queue visits (doctors see own by default; reception/admin see all)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: date
+          schema:
+            type: string
+        - in: query
+          name: doctorId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Visit list
+    post:
+      tags: [Visits]
+      summary: Create Expected/Arrived/Waiting visit (issues daily per-doctor token for Waiting)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Visit created
+
+  /api/visits/{id}/status:
+    patch:
+      tags: [Visits]
+      summary: Transition visit state machine (rejects invalid transitions with 409)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Visit transitioned
+        '409':
+          description: Invalid transition or single-consultation conflict
+
+  /api/visits/{id}/vitals:
+    patch:
+      tags: [Visits]
+      summary: Update visit vitals
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Vitals updated
+
+  /api/visits/{id}:
+    delete:
+      tags: [Visits]
+      summary: Soft-delete visit (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/clinical-notes/visit/{visitId}:
+    get:
+      tags: [ClinicalNotes]
+      summary: Get clinical note for a visit (403 for receptionists; privateNote doctor-only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: visitId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Clinical note or null
+
+  /api/clinical-notes/patient/{patientId}:
+    get:
+      tags: [ClinicalNotes]
+      summary: List patient clinical notes (403 for receptionists; privateNote doctor-only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notes array
+
+  /api/clinical-notes:
+    post:
+      tags: [ClinicalNotes]
+      summary: Create clinical note and prescription (Doctor role only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Note created
+
+  /api/clinical-notes/{id}:
+    patch:
+      tags: [ClinicalNotes]
+      summary: Update own clinical note (Doctor role only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Note updated
+
+  /api/attachments/patient/{patientId}:
+    get:
+      tags: [Attachments]
+      summary: List patient attachments with short-lived signed URLs
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Attachments list
+
+  /api/attachments:
+    post:
+      tags: [Attachments]
+      summary: Upload patient report/xray/photo/consent (jpg/png/webp/pdf, max 10 MB)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Attachment uploaded
+
+  /api/attachments/{id}:
+    delete:
+      tags: [Attachments]
+      summary: Soft-delete attachment (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/treatment-plans/patient/{patientId}:
+    get:
+      tags: [TreatmentPlans]
+      summary: List patient treatment plans
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Treatment plans
+
+  /api/treatment-plans:
+    post:
+      tags: [TreatmentPlans]
+      summary: Create treatment plan (Doctor or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Created
+
+  /api/treatment-plans/{id}:
+    patch:
+      tags: [TreatmentPlans]
+      summary: Update treatment plan (Doctor or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated
+
+  /api/services:
+    get:
+      tags: [Services]
+      summary: List clinic service price list
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Services array
+    post:
+      tags: [Services]
+      summary: Add service item (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Service created
+
+  /api/services/{id}:
+    patch:
+      tags: [Services]
+      summary: Update service item (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Service updated
+    delete:
+      tags: [Services]
+      summary: Soft-delete service item (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/invoices/verify/{token}:
+    get:
+      tags: [Invoices]
+      summary: Public invoice QR verification (returns only invoiceNo, date, amountPaise, clinicName)
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verification summary (zero PII/medical data)
+        '404':
+          description: Invalid token
+
+  /api/invoices:
+    get:
+      tags: [Invoices]
+      summary: List invoices (all staff; doctors read-only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Invoices list
+    post:
+      tags: [Invoices]
+      summary: Create draft invoice (Receptionist or Admin; server computes integer paise)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Draft invoice created
+
+  /api/invoices/{id}:
+    get:
+      tags: [Invoices]
+      summary: Get invoice detail with payments and QR data URL
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice detail
+    patch:
+      tags: [Invoices]
+      summary: Edit draft invoice (locked after finalization)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Draft updated
+        '409':
+          description: Finalized invoice is immutable
+    delete:
+      tags: [Invoices]
+      summary: Soft-delete unpaid draft invoice (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Draft soft-deleted
+
+  /api/invoices/{id}/pdf:
+    get:
+      tags: [Invoices]
+      summary: Render A4 invoice PDF (with stamp, conditional doctor signature, DUPLICATE COPY watermark on reprint)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: duplicate
+          schema:
+            type: string
+            enum: ['true', 'false']
+      responses:
+        '200':
+          description: A4 PDF bytes
+
+  /api/invoices/{id}/finalize:
+    post:
+      tags: [Invoices]
+      summary: Finalize invoice (assigns gapless FY invoiceNo, freezes snapshot, locks edits)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice finalized
+
+  /api/invoices/{id}/credit-note:
+    post:
+      tags: [Invoices]
+      summary: Issue gapless credit note and optional replacement draft invoice
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Credit note issued
+
+  /api/payments:
+    get:
+      tags: [Payments]
+      summary: List payments (doctors read-only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Payments list
+    post:
+      tags: [Payments]
+      summary: Record append-only payment in MongoDB transaction (rejects overpayment)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Payment recorded & installment schedule reconciled
+
+  /api/payments/summary:
+    get:
+      tags: [Payments]
+      summary: Today's collection by mode and total clinic outstanding
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Summary metrics
+
+  /api/payments/overdue:
+    get:
+      tags: [Payments]
+      summary: List overdue installments with patient contact details
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Overdue installments
+
+  /api/payments/{id}/receipt:
+    get:
+      tags: [Payments]
+      summary: Download numbered payment receipt PDF
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PDF receipt
+
+  /api/payments/{id}/request-reversal:
+    post:
+      tags: [Payments]
+      summary: Submit payment reversal request for admin approval
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reversal requested
+
+  /api/payments/{id}/reverse:
+    post:
+      tags: [Payments]
+      summary: Approve payment reversal and append negative payment entry (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Reversal entry created
+
+  /api/payments/{id}/reject-reversal:
+    post:
+      tags: [Payments]
+      summary: Reject payment reversal request (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reversal request rejected
+
+  /api/payments/{id}:
+    delete:
+      tags: [Payments]
+      summary: Soft-delete payment (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/installments:
+    get:
+      tags: [Installments]
+      summary: List installment plans
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Installment plans
+    post:
+      tags: [Installments]
+      summary: Create installment plan (equal split, last absorbs rounding)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Installment plan created
+
+  /api/showcase/public:
+    get:
+      tags: [Showcase]
+      summary: Public showcase gallery (only when ClinicSettings.showcasePublic=true)
+      responses:
+        '200':
+          description: Published anonymized cases
+        '404':
+          description: Public showcase disabled
+
+  /api/showcase/kiosk:
+    get:
+      tags: [Showcase]
+      summary: Waiting-room kiosk display feed (requires revocable X-Kiosk-Token)
+      security:
+        - kioskToken: []
+      responses:
+        '200':
+          description: Published anonymized cases for kiosk
+        '401':
+          description: Missing or revoked kiosk token
+
+  /api/showcase/drafts:
+    get:
+      tags: [Showcase]
+      summary: List showcase drafts/cases (Doctor own, Admin all; 403 for Receptionist)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Showcase cases
+
+  /api/showcase:
+    get:
+      tags: [Showcase]
+      summary: List published cases for in-consultation view (Doctor/Admin)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Published cases
+    post:
+      tags: [Showcase]
+      summary: Create anonymized showcase draft (Doctor/Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Draft created
+
+  /api/showcase/{id}:
+    get:
+      tags: [Showcase]
+      summary: Get showcase case by ID
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Showcase case
+    patch:
+      tags: [Showcase]
+      summary: Update showcase case (owner or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Showcase]
+      summary: Soft-delete showcase case (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/showcase/{id}/images:
+    post:
+      tags: [Showcase]
+      summary: Upload before/after image (max 6, EXIF stripped, max 1600px, alt text required)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Image uploaded
+
+  /api/showcase/{id}/consent-file:
+    post:
+      tags: [Showcase]
+      summary: Upload optional scanned patient consent form
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Consent file uploaded
+
+  /api/showcase/{id}/submit:
+    post:
+      tags: [Showcase]
+      summary: Submit case for admin approval (enforces consent + anonymization gate)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Submitted for approval
+
+  /api/showcase/{id}/approve:
+    post:
+      tags: [Showcase]
+      summary: Approve and publish showcase case (Admin only; enforces consent gate)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published
+
+  /api/showcase/{id}/unpublish:
+    post:
+      tags: [Showcase]
+      summary: Unpublish showcase case (owner or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Unpublished
+
+  /api/showcase/{id}/withdraw-consent:
+    post:
+      tags: [Showcase]
+      summary: Withdraw patient consent and unpublish immediately (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Consent withdrawn & unpublished
+
+  /api/reports/daily-collection:
+    get:
+      tags: [Reports]
+      summary: Daily collection breakdown by payment mode (Admin only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Daily collection report
+
+  /api/reports/dues:
+    get:
+      tags: [Reports]
+      summary: Outstanding clinic dues & overdue installments report (Admin only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Dues report
+
+  /api/reports/patient-counts:
+    get:
+      tags: [Reports]
+      summary: Patient registrations and visit volume by status/type/doctor (Admin only)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Patient & visit counts report

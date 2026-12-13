@@ -5,7 +5,7 @@ import { env } from './config/env.js';
 import { User } from './models/User.js';
 import { initSocketServer } from './realtime/socket.js';
 import { setSocketServer } from './realtime/socketBus.js';
-import { ensureDefaultClinicSettings, seedFoundations } from './services/seed.service.js';
+import { ensureDefaultClinicSettings, seedDemoClinicData } from './services/seed.service.js';
 import { startMidnightRolloverScheduler } from './services/visit.service.js';
 import { logger } from './utils/logger.js';
 
@@ -15,7 +15,11 @@ async function bootstrap() {
   if (env.USE_MEMORY_DB && env.NODE_ENV === 'development') {
     const existingCount = await User.countDocuments({});
     if (existingCount === 0) {
-      const seedResult = await seedFoundations();
+      const seedResult = await seedDemoClinicData();
+      console.log(
+        `[dev-seed] Seeded ${seedResult.patientsCreated} demo patients, ${seedResult.visitsCreated} visits, ` +
+          `${seedResult.invoicesCreated} invoices, ${seedResult.showcaseCasesCreated} showcase cases.`,
+      );
       console.log('[dev-seed] Seeded demo users for local MongoMemoryReplSet (shown once):');
       for (const user of seedResult.users) {
         if (user.password) {

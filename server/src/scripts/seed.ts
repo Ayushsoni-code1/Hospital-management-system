@@ -1,6 +1,6 @@
 import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import { env } from '../config/env.js';
-import { seedFoundations } from '../services/seed.service.js';
+import { seedDemoClinicData } from '../services/seed.service.js';
 
 async function run() {
   if (env.USE_MEMORY_DB) {
@@ -11,11 +11,16 @@ async function run() {
   }
 
   await connectDatabase();
-  const result = await seedFoundations({
+  const result = await seedDemoClinicData({
     resetExistingPasswords: process.env.RESET_DEMO_PASSWORDS === 'true',
   });
 
   console.log('[seed] Clinic settings created:', result.clinicSettingsCreated);
+  console.log(
+    `[seed] Demo data summary: ${result.patientsCreated} patients, ${result.visitsCreated} visits, ` +
+      `${result.invoicesCreated} invoices, ${result.paymentsCreated} payments, ` +
+      `${result.installmentPlansCreated} installment plans, ${result.showcaseCasesCreated} showcase cases`,
+  );
   console.log('[seed] Demo user accounts (save passwords now; shown once):');
   for (const user of result.users) {
     if (user.password) {

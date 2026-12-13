@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors.js';
@@ -55,16 +56,66 @@ export function detectAllowedMime(buffer: Buffer): AllowedMime | null {
   return null;
 }
 
-function resolveSafePath(storageKey: string): string {
+let s3ClientInstance: S3Client | null = null;
+
+function getS3Client(): S3Client {
+  if (s3ClientInstance) return s3ClientInstance;
+  if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) {
+    throw new Error('S3 storage credentials are not configured');
+  }
+  s3ClientInstance = new S3Client({
+    region: env.S3_REGION,
+    ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT } : {}),
+    forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    credentials: {
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    },
+  });
+  return s3ClientInstance;
+}
+
+export function setS3ClientForTest(client: S3Client | null): void {
+  s3ClientInstance = client;
+}
+
+function assertValidStorageKey(storageKey: string): void {
   if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(storageKey)) {
     throw new BadRequestError('Invalid storage key');
   }
+}
+
+function resolveSafePath(storageKey: string): string {
+  assertValidStorageKey(storageKey);
   const baseDir = path.resolve(env.STORAGE_LOCAL_DIR);
   const fullPath = path.resolve(baseDir, storageKey);
   if (!fullPath.startsWith(baseDir + path.sep)) {
     throw new ForbiddenError('Path traversal detected');
   }
   return fullPath;
+}
+
+async function writeStoredObject(
+  storageKey: string,
+  buffer: Buffer,
+  mime: AllowedMime,
+): Promise<void> {
+  if (env.STORAGE_PROVIDER === 's3') {
+    const client = getS3Client();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: storageKey,
+        Body: buffer,
+        ContentType: mime,
+      }),
+    );
+    return;
+  }
+
+  const fullPath = resolveSafePath(storageKey);
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, buffer);
 }
 
 export interface SaveUploadOptions {
@@ -147,10 +198,7 @@ export async function saveUploadedBuffer(
 
   const ext = MIME_EXTENSIONS[detected];
   const storageKey = `${crypto.randomUUID()}${ext}`;
-  const fullPath = resolveSafePath(storageKey);
-
-  await fs.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.writeFile(fullPath, processedBuffer);
+  await writeStoredObject(storageKey, processedBuffer, detected);
 
   return {
     storageKey,
@@ -167,14 +215,12 @@ export async function saveGeneratedPdfBuffer(buffer: Buffer): Promise<{
     throw new BadRequestError('Generated output is not a valid PDF buffer');
   }
   const storageKey = `${crypto.randomUUID()}.pdf`;
-  const fullPath = resolveSafePath(storageKey);
-  await fs.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.writeFile(fullPath, buffer);
+  await writeStoredObject(storageKey, buffer, 'application/pdf');
   return { storageKey, size: buffer.length };
 }
 
 export function createSignedUrlToken(storageKey: string, ttlSeconds = 300): string {
-  resolveSafePath(storageKey);
+  assertValidStorageKey(storageKey);
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const payload = Buffer.from(JSON.stringify({ key: storageKey, exp })).toString('base64url');
   const sig = crypto
@@ -224,18 +270,42 @@ export function verifySignedUrlToken(token: string): { key: string; exp: number 
     throw new ForbiddenError('Signed URL has expired');
   }
 
-  resolveSafePath(parsed.key);
+  assertValidStorageKey(parsed.key);
   return { key: parsed.key, exp: parsed.exp };
 }
 
 export async function readStoredObject(
   storageKey: string,
 ): Promise<{ buffer: Buffer; mime: AllowedMime }> {
+  assertValidStorageKey(storageKey);
+  const ext = path.extname(storageKey).toLowerCase();
+  const mime = EXT_TO_MIME[ext] ?? 'application/pdf';
+
+  if (env.STORAGE_PROVIDER === 's3') {
+    try {
+      const client = getS3Client();
+      const resp = await client.send(
+        new GetObjectCommand({
+          Bucket: env.S3_BUCKET,
+          Key: storageKey,
+        }),
+      );
+      if (!resp.Body) {
+        throw new NotFoundError('File not found');
+      }
+      const bytes = await resp.Body.transformToByteArray();
+      return { buffer: Buffer.from(bytes), mime };
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        throw err;
+      }
+      throw new NotFoundError('File not found');
+    }
+  }
+
   const fullPath = resolveSafePath(storageKey);
   try {
     const buffer = await fs.readFile(fullPath);
-    const ext = path.extname(storageKey).toLowerCase();
-    const mime = EXT_TO_MIME[ext] ?? 'application/pdf';
     return { buffer, mime };
   } catch {
     throw new NotFoundError('File not found');

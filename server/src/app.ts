@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
@@ -25,6 +28,24 @@ import { usersRouter } from './routes/users.routes.js';
 import { visitsRouter } from './routes/visits.routes.js';
 import { ForbiddenError } from './utils/errors.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function resolveClientDistDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '../../../client/dist'),
+    path.resolve(__dirname, '../../client/dist'),
+    path.resolve(process.cwd(), 'client/dist'),
+    path.resolve(process.cwd(), '../client/dist'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'index.html'))) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 export function createApp() {
   const app = express();
 
@@ -33,6 +54,13 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'same-site' },
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'img-src': ["'self'", 'data:', 'blob:'],
+          'connect-src': ["'self'", 'ws:', 'wss:', ...env.CLIENT_ORIGINS],
+        },
+      },
     }),
   );
 
@@ -63,6 +91,7 @@ export function createApp() {
       ok: true,
       env: env.NODE_ENV,
       tz: env.TZ,
+      storage: env.STORAGE_PROVIDER,
     });
   });
 
@@ -83,6 +112,33 @@ export function createApp() {
   app.use('/api/installments', installmentsRouter);
   app.use('/api/showcase', showcaseRouter);
   app.use('/api/reports', reportsRouter);
+
+  const shouldServeClient =
+    env.SERVE_CLIENT === true || (env.NODE_ENV === 'production' && env.SERVE_CLIENT !== false);
+  const clientDistDir = shouldServeClient ? resolveClientDistDir() : null;
+
+  if (clientDistDir) {
+    app.use(
+      '/assets',
+      express.static(path.join(clientDistDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      }),
+    );
+    app.use(express.static(clientDistDir, { index: false }));
+
+    app.get('/{*splat}', (req, res, next) => {
+      if (
+        req.path.startsWith('/api/') ||
+        req.path === '/api' ||
+        req.path.startsWith('/socket.io')
+      ) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDistDir, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
