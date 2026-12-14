@@ -18,6 +18,7 @@ tags:
   - name: Files
   - name: Patients
   - name: Visits
+  - name: Appointments
   - name: ClinicalNotes
   - name: Attachments
   - name: TreatmentPlans
@@ -158,6 +159,44 @@ components:
             [Expected, Arrived, Waiting, On Hold, In Consultation, Completed, Cancelled, No-show]
         holdReason:
           type: string
+    Appointment:
+      type: object
+      properties:
+        id:
+          type: string
+        patientId:
+          type: string
+        doctorId:
+          type: string
+        scheduledDateIST:
+          type: string
+          example: '2026-12-20'
+        visitType:
+          type: string
+          enum: [new, follow-up]
+        reason:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+          enum: [Scheduled, Checked In, Completed, Missed, Cancelled]
+        bucket:
+          type: string
+          enum: [overdue, today, upcoming, closed]
+        isOverdue:
+          type: boolean
+        daysOverdue:
+          type: integer
+        sourceVisitId:
+          type: string
+          nullable: true
+        sourceNoteId:
+          type: string
+          nullable: true
+        linkedVisitId:
+          type: string
+          nullable: true
     Invoice:
       type: object
       properties:
@@ -726,6 +765,107 @@ paths:
       responses:
         '200':
           description: Soft-deleted
+
+  /api/appointments:
+    get:
+      tags: [Appointments]
+      summary: List next appointments / follow-ups (Today, Upcoming, Overdue/Missed, Closed)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: bucket
+          schema:
+            type: string
+            enum: [all, active, overdue, today, upcoming, closed]
+        - in: query
+          name: doctorId
+          schema:
+            type: string
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [Scheduled, Checked In, Completed, Missed, Cancelled]
+        - in: query
+          name: date
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Appointments list and bucket counts
+    post:
+      tags: [Appointments]
+      summary: Schedule a next appointment for an existing or running patient
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Appointment scheduled
+        '409':
+          description: Duplicate active appointment on same date for same patient & doctor
+
+  /api/appointments/{id}:
+    patch:
+      tags: [Appointments]
+      summary: Reschedule, edit, mark missed, or cancel an appointment
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Appointment updated
+        '409':
+          description: Appointment already checked in or completed
+    delete:
+      tags: [Appointments]
+      summary: Soft-delete appointment (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soft-deleted
+
+  /api/appointments/{id}/check-in:
+    post:
+      tags: [Appointments]
+      summary: Check a scheduled/missed patient into today's live queue (Expected, Arrived, or Waiting)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Visit created and appointment marked Checked In
+        '409':
+          description: Appointment already checked in, completed, or cancelled
 
   /api/clinical-notes/visit/{visitId}:
     get:

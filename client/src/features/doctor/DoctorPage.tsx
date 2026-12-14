@@ -33,7 +33,7 @@ import { applyVisitUpdateToQueueData, useVisitQueue } from '../../hooks/useVisit
 import { apiFetch } from '../../lib/api';
 import { playArrivalChime } from '../../lib/chime';
 import { cn } from '../../lib/cn';
-import { formatINR } from '../../lib/format';
+import { formatINR, formatISTDateKeyFromDate } from '../../lib/format';
 import type { AuthUser, DoctorSummary } from '../../types/auth';
 import type { ClinicalNoteRecord } from '../../types/clinical';
 import {
@@ -43,6 +43,7 @@ import {
   type VisitStatus,
 } from '../../types/visit';
 import { useAuth } from '../auth/authContextStore';
+import { NextAppointmentsPanel } from '../appointments/NextAppointmentsPanel';
 import { VisitStatusBadge } from '../visits/VisitStatusBadge';
 import { WaitTimer } from '../visits/WaitTimer';
 import { InConsultationShowcaseModal } from '../showcase/InConsultationShowcaseModal';
@@ -98,7 +99,10 @@ function CompleteConsultationDialog({
   const [followUpDraft, setFollowUpDraft] = useState<string | null>(null);
   const diagnosis = diagnosisDraft ?? existingNote?.diagnosis ?? '';
   const followUpDate =
-    followUpDraft ?? (existingNote?.followUpDate ? existingNote.followUpDate.slice(0, 10) : '');
+    followUpDraft ??
+    (existingNote?.followUpDate
+      ? formatISTDateKeyFromDate(new Date(existingNote.followUpDate))
+      : '');
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -163,6 +167,7 @@ function CompleteConsultationDialog({
               value={followUpDate}
               onChange={(e) => setFollowUpDraft(e.target.value)}
             />
+            <p className="text-[11px] text-slate-500">{t('doctor.completeDialog.followUpHint')}</p>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -534,7 +539,9 @@ export function DoctorPage() {
         const shouldPatch =
           input.diagnosis !== (existingNote.diagnosis ?? '') ||
           input.followUpDate !==
-            (existingNote.followUpDate ? existingNote.followUpDate.slice(0, 10) : '');
+            (existingNote.followUpDate
+              ? formatISTDateKeyFromDate(new Date(existingNote.followUpDate))
+              : '');
         if (shouldPatch) {
           await apiFetch<{ note: ClinicalNoteRecord }>(`/api/clinical-notes/${existingNote.id}`, {
             method: 'PATCH',
@@ -574,6 +581,7 @@ export function DoctorPage() {
       void qc.invalidateQueries({ queryKey: ['clinical-notes', 'visit', completedId] });
       void qc.invalidateQueries({ queryKey: ['clinical-notes', 'patient', patientId] });
       void qc.invalidateQueries({ queryKey: ['patients', 'detail', patientId] });
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
       toast.success(t('visits.statusUpdated', { status: t('visits.statuses.Completed') }));
     },
     onError: (err: Error) => toast.error(err.message),
@@ -1229,6 +1237,13 @@ export function DoctorPage() {
           )}
         </CardContent>
       </Card>
+
+      <NextAppointmentsPanel
+        showDoctorFilter={false}
+        lockedDoctorId={effectiveDoctorFilter}
+        canSelectDoctor={isAdmin}
+        onSelectPatient={(patientId) => setSearchParams({ patientId, tab: 'overview' })}
+      />
 
       {isDoctor && (
         <Card>

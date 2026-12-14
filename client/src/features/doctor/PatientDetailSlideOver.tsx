@@ -24,7 +24,12 @@ import { Label } from '../../components/ui/Label';
 import { applyVisitUpdateToQueueData } from '../../hooks/useVisitQueueSocket';
 import { apiFetch } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { formatDateIST, formatDateTimeIST, formatINR } from '../../lib/format';
+import {
+  formatDateIST,
+  formatDateTimeIST,
+  formatINR,
+  formatISTDateKeyFromDate,
+} from '../../lib/format';
 import type {
   ClinicalNoteRecord,
   PrescriptionLine,
@@ -44,6 +49,7 @@ import type {
   PrescribedBy,
 } from '../../types/patient';
 import type { VisitQueueResponse, VisitRecord, VisitVitals } from '../../types/visit';
+import { PatientNextAppointmentsSection } from '../appointments/PatientNextAppointmentsSection';
 import { PatientAttachmentsPanel } from '../patients/PatientAttachmentsPanel';
 import { VisitStatusBadge } from '../visits/VisitStatusBadge';
 
@@ -59,7 +65,7 @@ function toDateInputValue(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
+  return formatISTDateKeyFromDate(d);
 }
 
 function VitalsEditorForm({
@@ -381,6 +387,7 @@ function ClinicalNoteEditorForm({
       qc.setQueryData(['clinical-notes', 'visit', visit.id], { note: data.note });
       void qc.invalidateQueries({ queryKey: ['clinical-notes', 'patient', visit.patientId] });
       void qc.invalidateQueries({ queryKey: ['patients', 'detail', visit.patientId] });
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
       toast.success(t('doctor.slideOver.today.noteSaved'));
     },
     onError: (err: Error) => {
@@ -1780,6 +1787,16 @@ export function PatientDetailSlideOver({
                   )}
                 </>
               )}
+
+              <PatientNextAppointmentsSection
+                patientId={patientId}
+                patientName={headerName}
+                defaultDoctorId={visit?.doctorId ?? summary?.lastDoctor?.id}
+                sourceVisitId={visit?.id}
+                defaultReason={visitNoteQuery.data?.note?.diagnosis || visit?.chiefComplaint || ''}
+                canSelectDoctor={isAdmin}
+                compact={true}
+              />
 
               <div className="space-y-2">
                 <h4 className="text-sm font-semibold text-slate-900">

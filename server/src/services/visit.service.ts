@@ -1,6 +1,7 @@
-import mongoose, { type Types } from 'mongoose';
+import mongoose, { type ClientSession, type Types } from 'mongoose';
 import type { AuthPrincipal } from '../config/roles.js';
 import { withTransaction } from '../config/db.js';
+import { Appointment } from '../models/Appointment.js';
 import { ClinicSettings } from '../models/ClinicSettings.js';
 import { Counter, nextSequence } from '../models/Counter.js';
 import { Patient, type PatientDocument } from '../models/Patient.js';
@@ -12,7 +13,11 @@ import {
   type VisitType,
   type VisitVitals,
 } from '../models/Visit.js';
-import { emitClinicSnapshotRefresh, emitVisitUpdated } from '../realtime/socketBus.js';
+import {
+  emitAppointmentsRefreshRequired,
+  emitClinicSnapshotRefresh,
+  emitVisitUpdated,
+} from '../realtime/socketBus.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { getISTDateKey } from '../utils/time.js';
@@ -294,6 +299,65 @@ export async function serializeVisits(visits: VisitDocument[]): Promise<Serializ
   });
 }
 
+export async function ensureVisitTokenCounter(
+  doctorId: string,
+  dateKey: string = getISTDateKey(),
+): Promise<string> {
+  const tokenKey = `visit_token:${doctorId}:${dateKey}`;
+  await ensureCounterDoc(tokenKey);
+  return tokenKey;
+}
+
+export async function insertVisitInSession(
+  session: ClientSession,
+  params: {
+    patientObjectId: Types.ObjectId;
+    doctorObjectId: Types.ObjectId;
+    dateKey: string;
+    tokenKey: string;
+    type: VisitType;
+    chiefComplaint?: string;
+    status: 'Expected' | 'Arrived' | 'Waiting';
+    note?: string;
+    actorUser: { _id: Types.ObjectId; name: string };
+    now: Date;
+  },
+): Promise<VisitDocument> {
+  const isWaiting = WAITING_TIMER_STATUSES.has(params.status);
+  const token =
+    params.status === 'Waiting' ? await nextSequence(params.tokenKey, session) : undefined;
+
+  const docs = await Visit.create(
+    [
+      {
+        patientId: params.patientObjectId,
+        doctorId: params.doctorObjectId,
+        date: params.dateKey,
+        token,
+        type: params.type,
+        chiefComplaint: params.chiefComplaint?.trim() ?? '',
+        status: params.status,
+        statusHistory: [
+          {
+            from: null,
+            to: params.status,
+            by: params.actorUser._id,
+            byName: params.actorUser.name,
+            at: params.now,
+            reason: params.note?.trim() || undefined,
+          },
+        ],
+        checkInAt: isWaiting ? params.now : undefined,
+        waitingAccumulatedMs: 0,
+        waitingSince: isWaiting ? params.now : undefined,
+        needsReview: false,
+      },
+    ],
+    { session },
+  );
+  return docs[0]!;
+}
+
 export async function createVisit(
   input: {
     patientId: string;
@@ -330,44 +394,45 @@ export async function createVisit(
   const now = new Date();
   const dateKey = getISTDateKey(now);
   const initialStatus = input.status;
-  const isWaiting = WAITING_TIMER_STATUSES.has(initialStatus);
-  const tokenKey = `visit_token:${doctor.id}:${dateKey}`;
-  if (initialStatus === 'Waiting') {
-    await ensureCounterDoc(tokenKey);
-  }
+  const tokenKey =
+    initialStatus === 'Waiting'
+      ? await ensureVisitTokenCounter(doctor.id, dateKey)
+      : `visit_token:${doctor.id}:${dateKey}`;
 
-  const createdVisit = await withTransaction(async (session) => {
-    const token = initialStatus === 'Waiting' ? await nextSequence(tokenKey, session) : undefined;
+  const { createdVisit, linkedAppointment } = await withTransaction(async (session) => {
+    const visit = await insertVisitInSession(session, {
+      patientObjectId: patient._id,
+      doctorObjectId: doctor._id,
+      dateKey,
+      tokenKey,
+      type: input.type,
+      chiefComplaint: input.chiefComplaint,
+      status: initialStatus,
+      note: input.note,
+      actorUser,
+      now,
+    });
 
-    const docs = await Visit.create(
-      [
-        {
-          patientId: patient._id,
-          doctorId: doctor._id,
-          date: dateKey,
-          token,
-          type: input.type,
-          chiefComplaint: input.chiefComplaint?.trim() ?? '',
-          status: initialStatus,
-          statusHistory: [
-            {
-              from: null,
-              to: initialStatus,
-              by: actorUser._id,
-              byName: actorUser.name,
-              at: now,
-              reason: input.note?.trim() || undefined,
-            },
-          ],
-          checkInAt: isWaiting ? now : undefined,
-          waitingAccumulatedMs: 0,
-          waitingSince: isWaiting ? now : undefined,
-          needsReview: false,
-        },
-      ],
+    const matchingAppt = await Appointment.findOne(
+      {
+        patientId: patient._id,
+        doctorId: doctor._id,
+        scheduledDateIST: dateKey,
+        status: 'Scheduled',
+      },
+      null,
       { session },
     );
-    return docs[0]!;
+
+    if (matchingAppt) {
+      matchingAppt.status = 'Checked In';
+      matchingAppt.linkedVisitId = visit._id;
+      matchingAppt.checkedInAt = now;
+      matchingAppt.updatedBy = actorUser._id;
+      await matchingAppt.save({ session });
+    }
+
+    return { createdVisit: visit, linkedAppointment: matchingAppt };
   });
 
   await recordAudit({
@@ -386,6 +451,25 @@ export async function createVisit(
     ip: auditMeta.ip,
     userAgent: auditMeta.userAgent,
   });
+
+  if (linkedAppointment) {
+    await recordAudit({
+      actorId: actor.id,
+      actorRoles: actor.roles,
+      action: 'appointment.check_in',
+      entity: 'Appointment',
+      entityId: linkedAppointment.id,
+      diff: {
+        visitId: createdVisit.id,
+        queueStatus: createdVisit.status,
+        queueToken: createdVisit.token ?? null,
+        autoLinkedFromDirectVisit: true,
+      },
+      ip: auditMeta.ip,
+      userAgent: auditMeta.userAgent,
+    });
+    emitAppointmentsRefreshRequired(String(createdVisit.doctorId));
+  }
 
   const [serialized] = await serializeVisits([createdVisit]);
   emitVisitUpdated(serialized!);
@@ -519,8 +603,43 @@ export async function transitionVisitStatus(
     });
 
     await visit.save({ session });
+
+    if (input.status === 'Completed' || input.status === 'No-show') {
+      const nextApptStatus = input.status === 'Completed' ? 'Completed' : 'Missed';
+      await Appointment.updateMany(
+        {
+          linkedVisitId: visit._id,
+          isDeleted: { $ne: true },
+          status: { $in: ['Scheduled', 'Checked In'] },
+        },
+        { $set: { status: nextApptStatus, updatedBy: actorUser._id } },
+        { session },
+      );
+    } else if (input.status === 'Cancelled') {
+      await Appointment.updateMany(
+        {
+          linkedVisitId: visit._id,
+          isDeleted: { $ne: true },
+          status: 'Checked In',
+        },
+        {
+          $set: { status: 'Scheduled', updatedBy: actorUser._id },
+          $unset: { linkedVisitId: 1, checkedInAt: 1 },
+        },
+        { session },
+      );
+    }
+
     return visit;
   });
+
+  if (
+    updatedVisit.status === 'Completed' ||
+    updatedVisit.status === 'No-show' ||
+    updatedVisit.status === 'Cancelled'
+  ) {
+    emitAppointmentsRefreshRequired(String(updatedVisit.doctorId));
+  }
 
   await recordAudit({
     actorId: actor.id,
@@ -728,6 +847,14 @@ export async function runMidnightRollover(referenceDate: Date = new Date()): Pro
       reason: 'Midnight IST rollover',
     });
     await visit.save();
+    await Appointment.updateMany(
+      {
+        linkedVisitId: visit._id,
+        isDeleted: { $ne: true },
+        status: { $in: ['Scheduled', 'Checked In'] },
+      },
+      { $set: { status: 'Missed' } },
+    );
     updatedVisits.push(visit);
   }
 
@@ -749,6 +876,10 @@ export async function runMidnightRollover(referenceDate: Date = new Date()): Pro
     visit.dayClosedAt = referenceDate;
     await visit.save();
     updatedVisits.push(visit);
+  }
+
+  if (expectedPastVisits.length > 0) {
+    emitAppointmentsRefreshRequired();
   }
 
   if (updatedVisits.length > 0) {

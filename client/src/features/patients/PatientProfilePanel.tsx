@@ -38,6 +38,7 @@ import type {
   PrescribedBy,
 } from '../../types/patient';
 import type { VisitQueueResponse, VisitRecord } from '../../types/visit';
+import { PatientNextAppointmentsSection } from '../appointments/PatientNextAppointmentsSection';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -736,6 +737,15 @@ export function PatientProfilePanel({
           </div>
         </CardContent>
       </Card>
+
+      <PatientNextAppointmentsSection
+        patientId={patient.id}
+        patientName={patient.name}
+        defaultDoctorId={summary.lastDoctor?.id}
+        defaultReason={patient.initialChiefComplaint}
+        canSelectDoctor={true}
+        compact={true}
+      />
 
       {/* Active treatment plans */}
       {summary.activeTreatmentPlans.length > 0 && (

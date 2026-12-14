@@ -194,6 +194,34 @@ describe('X1: Deny-by-Default Role & Ownership Enforcement Across All Route Grou
         path: `/api/visits/${sampleId}`,
         expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
       },
+      // Next Appointments / Follow-ups
+      {
+        method: 'get',
+        path: '/api/appointments',
+        expected: { unauth: 401, receptionist: 200, doctor: 200, admin: 200, adminDoctor: 200 },
+      },
+      {
+        method: 'post',
+        path: '/api/appointments',
+        expected: { unauth: 401, receptionist: 400, doctor: 400, admin: 400, adminDoctor: 400 },
+      },
+      {
+        method: 'patch',
+        path: `/api/appointments/${sampleId}`,
+        body: { scheduledDateIST: '2026-12-25' },
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'post',
+        path: `/api/appointments/${sampleId}/check-in`,
+        body: { queueStatus: 'Waiting' },
+        expected: { unauth: 401, receptionist: 404, doctor: 404, admin: 404, adminDoctor: 404 },
+      },
+      {
+        method: 'delete',
+        path: `/api/appointments/${sampleId}`,
+        expected: { unauth: 401, receptionist: 403, doctor: 403, admin: 404, adminDoctor: 404 },
+      },
       // Clinical notes (Phase 5 active; X1: receptionist NEVER reads/writes; non-doctor admin cannot write)
       {
         method: 'get',

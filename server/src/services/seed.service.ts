@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Types } from 'mongoose';
 import sharp from 'sharp';
 import type { Role } from '../config/roles.js';
+import { Appointment } from '../models/Appointment.js';
 import { ClinicalNote } from '../models/ClinicalNote.js';
 import { ClinicSettings } from '../models/ClinicSettings.js';
 import { nextSequence } from '../models/Counter.js';
@@ -867,6 +868,76 @@ export async function seedDemoClinicData(options?: {
           ],
         });
       }
+    }
+
+    // Next appointments / follow-ups (overdue, due today, and upcoming)
+    const seededAppointmentSpecs = [
+      {
+        patientIdx: 0,
+        scheduledDateIST: addISTDays(todayKey, -3),
+        reason: 'Allergic Rhinitis review',
+        notes: 'Check nasal spray response',
+        status: 'Scheduled' as const,
+      },
+      {
+        patientIdx: 1,
+        scheduledDateIST: addISTDays(todayKey, -1),
+        reason: 'TSH lab report review',
+        notes: 'Fasting thyroid panel due',
+        status: 'Missed' as const,
+      },
+      {
+        patientIdx: 3,
+        scheduledDateIST: todayKey,
+        reason: 'Migraine diary & prophylaxis follow-up',
+        notes: 'Morning OPD review',
+        status: 'Scheduled' as const,
+      },
+      {
+        patientIdx: 6,
+        scheduledDateIST: todayKey,
+        reason: 'Ankle sprain dressing & mobility check',
+        notes: '',
+        status: 'Scheduled' as const,
+      },
+      {
+        patientIdx: 4,
+        scheduledDateIST: addISTDays(todayKey, 3),
+        reason: 'BP monitoring & ECG review',
+        notes: '',
+        status: 'Scheduled' as const,
+      },
+      {
+        patientIdx: 7,
+        scheduledDateIST: addISTDays(todayKey, 7),
+        reason: 'Contact dermatitis rash clearance check',
+        notes: '',
+        status: 'Scheduled' as const,
+      },
+      {
+        patientIdx: 10,
+        scheduledDateIST: addISTDays(todayKey, 10),
+        reason: 'GERD therapy step-down review',
+        notes: '',
+        status: 'Scheduled' as const,
+      },
+    ];
+
+    for (const apptSpec of seededAppointmentSpecs) {
+      const targetPatient = createdPatients[apptSpec.patientIdx]!;
+      const sourceEntry = pastVisits.find((pv) => pv.patient.id === targetPatient.id);
+      await Appointment.create({
+        patientId: targetPatient._id,
+        doctorId: doctorUser._id,
+        scheduledDateIST: apptSpec.scheduledDateIST,
+        visitType: 'follow-up',
+        reason: apptSpec.reason,
+        notes: apptSpec.notes,
+        status: apptSpec.status,
+        sourceVisitId: sourceEntry?.visit._id,
+        createdBy: doctorUser._id,
+        updatedBy: doctorUser._id,
+      });
     }
 
     // Invoices, Payments, and InstallmentPlans (including R3 ₹12,000 + overdue installment)

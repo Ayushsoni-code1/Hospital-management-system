@@ -28,9 +28,11 @@ import { PatientProfilePanel } from '../patients/PatientProfilePanel';
 import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
 import { ReceptionBillsPanel } from '../billing/ReceptionBillsPanel';
 import { ReceptionPaymentsPanel } from '../billing/ReceptionPaymentsPanel';
+import { NextAppointmentsPanel } from '../appointments/NextAppointmentsPanel';
 import { ReceptionQueueBoard } from '../visits/ReceptionQueueBoard';
+import type { AppointmentListResponse } from '../../types/appointment';
 
-type ReceptionTab = 'register' | 'profile' | 'files' | 'payments' | 'bill';
+type ReceptionTab = 'register' | 'profile' | 'files' | 'appointments' | 'payments' | 'bill';
 
 function isTypingElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -38,7 +40,14 @@ function isTypingElement(target: EventTarget | null): boolean {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
 }
 
-const VALID_TABS = new Set<ReceptionTab>(['register', 'profile', 'files', 'payments', 'bill']);
+const VALID_TABS = new Set<ReceptionTab>([
+  'register',
+  'profile',
+  'files',
+  'appointments',
+  'payments',
+  'bill',
+]);
 
 export function ReceptionPage() {
   const { t } = useTranslation();
@@ -78,6 +87,13 @@ export function ReceptionPage() {
           return next;
         });
         setFocusRegisterCount((c) => c + 1);
+      } else if (e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'appointments');
+          return next;
+        });
       } else if (e.key.toLowerCase() === 'p') {
         e.preventDefault();
         setSearchParams((prev) => {
@@ -122,6 +138,15 @@ export function ReceptionPage() {
       }>(`/api/patients/${selectedPatientId}`),
     enabled: Boolean(selectedPatientId),
   });
+
+  const appointmentBadgeQuery = useQuery({
+    queryKey: ['appointments', 'badge-counts'],
+    queryFn: () => apiFetch<AppointmentListResponse>('/api/appointments?bucket=today'),
+    staleTime: 30_000,
+  });
+  const dueAppointmentCount =
+    (appointmentBadgeQuery.data?.counts?.overdue ?? 0) +
+    (appointmentBadgeQuery.data?.counts?.today ?? 0);
 
   const selectPatient = (
     patientId: string,
@@ -268,6 +293,11 @@ export function ReceptionPage() {
                   disabled: !selectedPatientId,
                 },
                 { id: 'files', label: t('reception.tabs.files'), disabled: !selectedPatientId },
+                {
+                  id: 'appointments',
+                  label: t('reception.tabs.appointments'),
+                  badgeCount: dueAppointmentCount,
+                },
                 { id: 'payments', label: t('reception.tabs.payments') },
                 { id: 'bill', label: t('reception.tabs.bill') },
               ] as const
@@ -280,13 +310,21 @@ export function ReceptionPage() {
                 disabled={'disabled' in tab ? tab.disabled : false}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  'rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                   activeTab === tab.id
                     ? 'bg-teal-700 text-white'
                     : 'text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400',
                 )}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {'badgeCount' in tab && tab.badgeCount > 0 && (
+                  <Badge
+                    variant={activeTab === tab.id ? 'neutral' : 'amber'}
+                    className={activeTab === tab.id ? 'bg-white/20 text-white' : ''}
+                  >
+                    {tab.badgeCount}
+                  </Badge>
+                )}
               </button>
             ))}
           </div>
@@ -337,6 +375,13 @@ export function ReceptionPage() {
                 />
               ) : null}
             </>
+          )}
+
+          {activeTab === 'appointments' && (
+            <NextAppointmentsPanel
+              selectedPatient={detailQuery.data?.patient ?? null}
+              onSelectPatient={(id) => selectPatient(id, 'profile')}
+            />
           )}
 
           {activeTab === 'payments' && (

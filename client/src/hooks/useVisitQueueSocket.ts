@@ -149,6 +149,14 @@ export function useVisitQueueSocket(enabled: boolean): SocketConnectionState {
       void qc.invalidateQueries({ queryKey: ['visits', 'queue'] });
     });
 
+    socket.on('appointment:updated', () => {
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
+    });
+
+    socket.on('appointments:refresh_required', () => {
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
+    });
+
     return () => {
       cancelled = true;
       socket.removeAllListeners();

@@ -69,6 +69,12 @@ export function formatISTDateKeyFromDate(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function addDaysToISTDateKey(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
 export function buildWhatsAppLink(mobile: string, message: string): string {
   const digits = mobile.replace(/\D/g, '');
   const normalized = digits.length === 10 ? `91${digits}` : digits;

@@ -1,5 +1,6 @@
 import mongoose, { type Types } from 'mongoose';
 import type { AuthPrincipal } from '../config/roles.js';
+import { Appointment } from '../models/Appointment.js';
 import {
   ClinicalNote,
   type ClinicalNoteDocument,
@@ -8,7 +9,10 @@ import {
 import { Patient } from '../models/Patient.js';
 import { User } from '../models/User.js';
 import { Visit } from '../models/Visit.js';
+import { emitAppointmentUpdated } from '../realtime/socketBus.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../utils/errors.js';
+import { getISTDateKey } from '../utils/time.js';
+import { serializeAppointments } from './appointment.service.js';
 import { recordAudit } from './audit.service.js';
 import {
   serializeClinicalNoteForViewer,
@@ -109,6 +113,148 @@ export async function listClinicalNotesByPatient(
     .filter((item): item is SerializedClinicalNote => item !== null);
 }
 
+async function syncAppointmentFromClinicalNote(params: {
+  note: ClinicalNoteDocument;
+  visit: {
+    _id: Types.ObjectId;
+    patientId: Types.ObjectId;
+    doctorId: Types.ObjectId;
+    chiefComplaint?: string;
+  };
+  actor: AuthPrincipal;
+  auditMeta: { ip: string; userAgent?: string };
+}): Promise<void> {
+  const { note, visit, actor, auditMeta } = params;
+  const actorObjectId = new mongoose.Types.ObjectId(actor.id);
+
+  if (note.followUpDate) {
+    const scheduledDateIST = getISTDateKey(note.followUpDate);
+    const reasonText =
+      note.diagnosis?.trim() || visit.chiefComplaint?.trim() || 'Follow-up consultation';
+
+    const existing =
+      (await Appointment.findOne({
+        sourceNoteId: note._id,
+        status: { $in: ['Scheduled', 'Missed'] },
+      })) ??
+      (await Appointment.findOne({
+        sourceVisitId: visit._id,
+        sourceNoteId: null,
+        status: { $in: ['Scheduled', 'Missed'] },
+      }));
+
+    if (existing) {
+      const duplicateOnDate = await Appointment.findOne({
+        _id: { $ne: existing._id },
+        patientId: visit.patientId,
+        doctorId: visit.doctorId,
+        scheduledDateIST,
+        status: 'Scheduled',
+      }).select('_id');
+
+      if (!duplicateOnDate) {
+        existing.scheduledDateIST = scheduledDateIST;
+        existing.status = 'Scheduled';
+        existing.sourceNoteId = note._id;
+        existing.sourceVisitId = visit._id;
+        if (!existing.reason || note.diagnosis?.trim()) {
+          existing.reason = reasonText;
+        }
+        existing.updatedBy = actorObjectId;
+        await existing.save();
+        await recordAudit({
+          actorId: actor.id,
+          actorRoles: actor.roles,
+          action: 'appointment.update',
+          entity: 'Appointment',
+          entityId: existing.id,
+          diff: {
+            fieldsUpdated: ['scheduledDateIST', 'status'],
+            status: existing.status,
+            scheduledDateIST: existing.scheduledDateIST,
+            syncedFromNoteId: note.id,
+          },
+          ip: auditMeta.ip,
+          userAgent: auditMeta.userAgent,
+        });
+        const [serialized] = await serializeAppointments([existing]);
+        if (serialized) emitAppointmentUpdated(serialized);
+      }
+      return;
+    }
+
+    const alreadyScheduled = await Appointment.findOne({
+      patientId: visit.patientId,
+      doctorId: visit.doctorId,
+      scheduledDateIST,
+      status: 'Scheduled',
+    }).select('_id');
+
+    if (!alreadyScheduled) {
+      const created = await Appointment.create({
+        patientId: visit.patientId,
+        doctorId: visit.doctorId,
+        scheduledDateIST,
+        visitType: 'follow-up',
+        reason: reasonText,
+        notes: '',
+        status: 'Scheduled',
+        sourceVisitId: visit._id,
+        sourceNoteId: note._id,
+        createdBy: actorObjectId,
+        updatedBy: actorObjectId,
+      });
+      await recordAudit({
+        actorId: actor.id,
+        actorRoles: actor.roles,
+        action: 'appointment.create',
+        entity: 'Appointment',
+        entityId: created.id,
+        diff: {
+          patientId: String(visit.patientId),
+          doctorId: String(visit.doctorId),
+          scheduledDateIST: created.scheduledDateIST,
+          visitType: created.visitType,
+          sourceNoteId: note.id,
+        },
+        ip: auditMeta.ip,
+        userAgent: auditMeta.userAgent,
+      });
+      const [serialized] = await serializeAppointments([created]);
+      if (serialized) emitAppointmentUpdated(serialized);
+    }
+    return;
+  }
+
+  const linkedScheduled = await Appointment.findOne({
+    sourceNoteId: note._id,
+    status: { $in: ['Scheduled', 'Missed'] },
+  });
+  if (linkedScheduled) {
+    linkedScheduled.status = 'Cancelled';
+    linkedScheduled.cancelledReason = 'Follow-up date cleared from consultation note';
+    linkedScheduled.updatedBy = actorObjectId;
+    await linkedScheduled.save();
+    await recordAudit({
+      actorId: actor.id,
+      actorRoles: actor.roles,
+      action: 'appointment.update',
+      entity: 'Appointment',
+      entityId: linkedScheduled.id,
+      diff: {
+        fieldsUpdated: ['status', 'cancelledReason'],
+        status: linkedScheduled.status,
+        scheduledDateIST: linkedScheduled.scheduledDateIST,
+        syncedFromNoteId: note.id,
+      },
+      ip: auditMeta.ip,
+      userAgent: auditMeta.userAgent,
+    });
+    const [serialized] = await serializeAppointments([linkedScheduled]);
+    if (serialized) emitAppointmentUpdated(serialized);
+  }
+}
+
 export async function createClinicalNote(
   input: {
     visitId: string;
@@ -153,6 +299,20 @@ export async function createClinicalNote(
     privateNote: input.privateNote?.trim() || undefined,
     followUpDate: input.followUpDate ?? undefined,
   });
+
+  if (note.followUpDate) {
+    await syncAppointmentFromClinicalNote({
+      note,
+      visit: {
+        _id: visit._id,
+        patientId: visit.patientId,
+        doctorId: visit.doctorId,
+        chiefComplaint: visit.chiefComplaint,
+      },
+      actor,
+      auditMeta,
+    });
+  }
 
   const doctor = await User.findById(note.doctorId).select('name');
 
@@ -207,6 +367,7 @@ export async function updateClinicalNote(
     throw new ForbiddenError('Only the authoring doctor can modify the private note');
   }
 
+  const previousFollowUpKey = note.followUpDate ? getISTDateKey(note.followUpDate) : null;
   const fieldsUpdated: string[] = [];
 
   if (input.diagnosis !== undefined) {
@@ -239,13 +400,30 @@ export async function updateClinicalNote(
   }
 
   await note.save();
+  const nextFollowUpKey = note.followUpDate ? getISTDateKey(note.followUpDate) : null;
+  const followUpChanged =
+    input.followUpDate !== undefined && previousFollowUpKey !== nextFollowUpKey;
 
   const [visit, doctor] = await Promise.all([
     Visit.findById(note.visitId)
       .setOptions({ includeDeleted: true })
-      .select('date chiefComplaint type'),
+      .select('patientId doctorId date chiefComplaint type'),
     User.findById(note.doctorId).setOptions({ includeDeleted: true }).select('name'),
   ]);
+
+  if (followUpChanged && visit) {
+    await syncAppointmentFromClinicalNote({
+      note,
+      visit: {
+        _id: visit._id,
+        patientId: visit.patientId,
+        doctorId: visit.doctorId,
+        chiefComplaint: visit.chiefComplaint,
+      },
+      actor,
+      auditMeta,
+    });
+  }
 
   await recordAudit({
     actorId: actor.id,

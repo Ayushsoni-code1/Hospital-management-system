@@ -10,6 +10,7 @@ import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createLoginRateLimiter } from './middleware/rateLimit.js';
 import { sanitizeNoSql } from './middleware/sanitize.js';
+import { appointmentsRouter } from './routes/appointments.routes.js';
 import { auditRouter } from './routes/audit.routes.js';
 import { attachmentsRouter } from './routes/attachments.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
@@ -105,6 +106,7 @@ export function createApp() {
 
   app.use('/api/patients', patientsRouter);
   app.use('/api/visits', visitsRouter);
+  app.use('/api/appointments', appointmentsRouter);
   app.use('/api/clinical-notes', clinicalNotesRouter);
   app.use('/api/attachments', attachmentsRouter);
   app.use('/api/treatment-plans', treatmentPlansRouter);

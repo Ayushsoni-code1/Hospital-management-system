@@ -56,6 +56,7 @@
       "register": "New Patient (N)",
       "profile": "Profile & History",
       "files": "Files & Reports",
+      "appointments": "Appointments (A)",
       "payments": "Payments (P)",
       "bill": "Bill (B)"
     },
@@ -291,6 +292,7 @@
       "diagnosisLabel": "Short diagnosis",
       "diagnosisPlaceholder": "e.g. Viral fever, Acute bronchitis",
       "followUpLabel": "Follow-up date (optional)",
+      "followUpHint": "Setting a follow-up date automatically adds this patient to the Next Appointments list so they won't be missed.",
       "cancel": "Cancel",
       "confirm": "Mark Completed"
     },
@@ -587,5 +589,63 @@
       "Paid": "Paid",
       "Overdue": "Overdue"
     }
+  },
+  "appointments": {
+    "title": "Next Appointments & Follow-Up List",
+    "subtitle": "Track running patients' follow-up visits across Overdue/Missed, Today, and Upcoming dates so no one is missed.",
+    "patientCardTitle": "Next Appointments / Follow-Ups",
+    "scheduleBtn": "Schedule Next Appointment",
+    "scheduleForPatientBtn": "Add Next Appointment",
+    "formTitle": "Schedule Next Appointment",
+    "searchPatientPlaceholder": "Search running/existing patient (name, +91, or CL-ID)",
+    "dateLabel": "Follow-up date *",
+    "doctorLabel": "Doctor *",
+    "visitTypeLabel": "Visit type",
+    "reasonLabel": "Reason / follow-up purpose",
+    "reasonPlaceholder": "e.g. Lab review, suture removal, BP check",
+    "notesLabel": "Notes (optional)",
+    "notesPlaceholder": "Fasting instructions, bring previous X-ray, etc.",
+    "submitCreate": "Save Next Appointment",
+    "submittingCreate": "Scheduling...",
+    "createdSuccess": "Next appointment scheduled for {{name}} on {{date}}.",
+    "updatedSuccess": "Appointment updated.",
+    "checkedInSuccess": "{{name}} added to today's queue ({{status}}).",
+    "searchFilterPlaceholder": "Filter by patient, UHID, mobile, or reason...",
+    "allDoctors": "All clinic doctors",
+    "emptyActive": "No active next appointments match this filter.",
+    "emptyPatient": "No next appointments scheduled for this patient yet.",
+    "buckets": {
+      "active": "All Active",
+      "overdue": "Overdue / Missed",
+      "today": "Due Today",
+      "upcoming": "Upcoming",
+      "closed": "Completed / Closed"
+    },
+    "statuses": {
+      "Scheduled": "Scheduled",
+      "Checked In": "Checked In",
+      "Completed": "Completed",
+      "Missed": "Missed",
+      "Cancelled": "Cancelled"
+    },
+    "daysOverdue": "{{count}}d overdue",
+    "presets": {
+      "plus3": "+3 days",
+      "plus7": "+7 days",
+      "plus14": "+14 days",
+      "plus30": "+1 month"
+    },
+    "actions": {
+      "checkInWaiting": "Check In (Waiting)",
+      "markArrived": "Mark Arrived",
+      "expectToday": "Expect Today",
+      "reschedule": "Reschedule",
+      "saveReschedule": "Save Date",
+      "markMissed": "Mark Missed",
+      "cancel": "Cancel Appt",
+      "call": "Call",
+      "whatsapp": "WhatsApp Reminder"
+    },
+    "cancelReasonPlaceholder": "Reason for cancellation (optional)"
   }
 }
