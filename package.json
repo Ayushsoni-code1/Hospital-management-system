@@ -7,7 +7,7 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently -k -n server,client -c blue,green \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
+    "dev": "node scripts/dev-preflight.mjs && concurrently -k -n server,client -c blue,green \"npm --workspace=server run dev\" \"node scripts/wait-for-api.mjs && npm --workspace=client run dev\"",
     "build": "npm --workspace=server run build && npm --workspace=client run build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import type { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
@@ -17,6 +17,7 @@ export async function connectDatabase(overrideUri?: string): Promise<string> {
         throw new Error('Cannot start MongoMemoryReplSet in production');
       }
       logger.info('Starting 1-node MongoMemoryReplSet for local environment');
+      const { MongoMemoryReplSet } = await import('mongodb-memory-server');
       memoryReplSet = await MongoMemoryReplSet.create({
         replSet: {
           count: 1,
