@@ -1,8 +1,12 @@
+declare global {
+  interface Window {
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
+
 export function playArrivalChime(): void {
   try {
-    const AudioCtx =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx = window.AudioContext ?? window.webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = new AudioCtx();

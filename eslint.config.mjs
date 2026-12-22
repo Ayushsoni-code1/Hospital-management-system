@@ -21,6 +21,7 @@ export default tseslint.config(
   {
     files: [
       'server/**/*.{ts,mjs}',
+      'api/**/*.mjs',
       'scripts/**/*.mjs',
       'client/vite.config.ts',
       'e2e/**/*.ts',

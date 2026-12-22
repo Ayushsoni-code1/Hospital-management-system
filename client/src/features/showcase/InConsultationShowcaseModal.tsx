@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { apiFetch } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import type { PublicShowcaseCase } from '../../types/showcase';
@@ -77,7 +78,7 @@ export function ShowcaseCaseGalleryView({
       {isLoading ? (
         <div className="h-64 animate-pulse rounded-lg bg-slate-100" />
       ) : !activeCase ? (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
+        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-600">
           {t('showcase.noPublishedCases')}
         </div>
       ) : (
@@ -145,7 +146,7 @@ export function ShowcaseCaseGalleryView({
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className="px-1 text-xs text-slate-500">
+                  <span className="px-1 text-xs text-slate-600">
                     {activeIndex + 1} / {cases.length}
                   </span>
                   <Button
@@ -194,7 +195,7 @@ export function ShowcaseCaseGalleryView({
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-md bg-slate-50 p-3">
-                <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
                   Presentation
                 </p>
                 <p className="mt-1 text-sm whitespace-pre-wrap text-slate-800">
@@ -202,7 +203,7 @@ export function ShowcaseCaseGalleryView({
                 </p>
               </div>
               <div className="rounded-md bg-slate-50 p-3">
-                <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
                   Treatment
                 </p>
                 <p className="mt-1 text-sm whitespace-pre-wrap text-slate-800">
@@ -238,39 +239,37 @@ export function InConsultationShowcaseModal({ onClose }: { onClose: () => void }
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('showcase.tabs.consultView')}
-        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <Images className="h-5 w-5 text-teal-700" />
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                {t('showcase.tabs.consultView')}
-              </h2>
-              <p className="text-xs text-slate-500">{t('showcase.subtitle')}</p>
-            </div>
+    <ModalDialog
+      onClose={onClose}
+      ariaLabel={t('showcase.tabs.consultView')}
+      backdropClassName="p-3 sm:p-6"
+      panelClassName="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl p-0 shadow-2xl"
+    >
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+        <div className="flex items-center gap-2">
+          <Images className="h-5 w-5 text-teal-700" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              {t('showcase.tabs.consultView')}
+            </h2>
+            <p className="text-xs text-slate-600">{t('showcase.subtitle')}</p>
           </div>
-          <Button type="button" variant="ghost" size="sm" aria-label="Close" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
         </div>
-
-        <div className="flex-1 overflow-y-auto p-5">
-          <ShowcaseCaseGalleryView
-            cases={query.data?.cases ?? []}
-            availableTags={query.data?.availableTags ?? []}
-            selectedTag={selectedTag}
-            onSelectTag={setSelectedTag}
-            isLoading={query.isLoading}
-            errorMessage={query.isError ? query.error.message : undefined}
-          />
-        </div>
+        <Button type="button" variant="ghost" size="sm" aria-label="Close" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </Button>
       </div>
-    </div>
+
+      <div className="flex-1 overflow-y-auto p-5">
+        <ShowcaseCaseGalleryView
+          cases={query.data?.cases ?? []}
+          availableTags={query.data?.availableTags ?? []}
+          selectedTag={selectedTag}
+          onSelectTag={setSelectedTag}
+          isLoading={query.isLoading}
+          errorMessage={query.isError ? query.error.message : undefined}
+        />
+      </div>
+    </ModalDialog>
   );
 }

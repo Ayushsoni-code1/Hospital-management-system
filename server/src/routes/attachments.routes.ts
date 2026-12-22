@@ -7,6 +7,7 @@ import { uploadSingleFile } from '../middleware/upload.js';
 import { validateParams } from '../middleware/validate.js';
 import { ATTACHMENT_KINDS, Attachment } from '../models/Attachment.js';
 import { Patient } from '../models/Patient.js';
+import { Visit } from '../models/Visit.js';
 import { markSoftDeleted } from '../models/plugins/softDelete.js';
 import { recordAudit } from '../services/audit.service.js';
 import { serializeAttachment } from '../services/patient.service.js';
@@ -88,6 +89,18 @@ attachmentsRouter.post(
       throw new NotFoundError('Patient not found');
     }
 
+    let validatedVisitId: mongoose.Types.ObjectId | undefined;
+    if (body.visitId) {
+      const visit = await Visit.findById(body.visitId).select('_id patientId');
+      if (!visit) {
+        throw new NotFoundError('Visit not found');
+      }
+      if (String(visit.patientId) !== String(patient._id)) {
+        throw new BadRequestError('Visit does not belong to this patient');
+      }
+      validatedVisitId = visit._id;
+    }
+
     const saved = await saveUploadedBuffer(req.file.buffer, req.file.mimetype, {
       strictImageValidation: true,
     });
@@ -99,7 +112,7 @@ attachmentsRouter.post(
 
     const attachment = await Attachment.create({
       patientId: patient._id,
-      visitId: body.visitId ? new mongoose.Types.ObjectId(body.visitId) : undefined,
+      visitId: validatedVisitId,
       kind: body.kind,
       title: body.title ?? (sanitizedOriginalName || undefined),
       originalName: sanitizedOriginalName || undefined,

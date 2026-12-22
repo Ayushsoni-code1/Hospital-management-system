@@ -62,30 +62,30 @@ export function VerifyInvoicePage() {
 
               <dl className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-slate-50/60 px-4 py-1 text-sm">
                 <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-xs font-medium text-slate-500">Clinic Name</dt>
+                  <dt className="text-xs font-medium text-slate-600">Clinic Name</dt>
                   <dd className="text-right font-semibold text-slate-900">
                     {verifyQuery.data.clinicName}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-xs font-medium text-slate-500">Invoice Number</dt>
+                  <dt className="text-xs font-medium text-slate-600">Invoice Number</dt>
                   <dd className="font-mono font-semibold text-teal-800">
                     {verifyQuery.data.invoiceNo}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-xs font-medium text-slate-500">Date</dt>
+                  <dt className="text-xs font-medium text-slate-600">Date</dt>
                   <dd className="font-medium text-slate-900">{verifyQuery.data.dateIST}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-xs font-medium text-slate-500">Amount</dt>
+                  <dt className="text-xs font-medium text-slate-600">Amount</dt>
                   <dd className="text-base font-bold text-slate-900">
                     {formatINR(verifyQuery.data.totalPaise)}
                   </dd>
                 </div>
               </dl>
 
-              <p className="text-center text-[11px] text-slate-500">
+              <p className="text-center text-[11px] text-slate-600">
                 Verified directly from clinic billing ledger. Patient and clinical details are
                 private.
               </p>

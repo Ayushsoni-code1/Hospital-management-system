@@ -257,7 +257,8 @@ describe('Phase 5 Client: Doctor Console, Keyboard Nav, Slide-Over & Clinical No
     const savedNotes: ClinicalNoteRecord[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -538,7 +539,8 @@ describe('Phase 5 Client: Doctor Console, Keyboard Nav, Slide-Over & Clinical No
     const createdPayloads: Array<Record<string, unknown>> = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -704,7 +706,8 @@ describe('Phase 5 Client: Doctor Console, Keyboard Nav, Slide-Over & Clinical No
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);

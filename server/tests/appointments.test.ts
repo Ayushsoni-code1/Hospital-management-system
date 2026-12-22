@@ -487,9 +487,15 @@ describe('Next Appointments / Follow-Up List (RBAC, Sync, Check-In, Buckets & So
       extraHeaders: { Cookie: otherAuth.cookieHeader },
     });
     cleanups.push(
-      () => recSocket.disconnect(),
-      () => docSocket.disconnect(),
-      () => otherSocket.disconnect(),
+      () => {
+        recSocket.disconnect();
+      },
+      () => {
+        docSocket.disconnect();
+      },
+      () => {
+        otherSocket.disconnect();
+      },
     );
     await Promise.all([
       waitForEvent(recSocket, 'queue:snapshot'),

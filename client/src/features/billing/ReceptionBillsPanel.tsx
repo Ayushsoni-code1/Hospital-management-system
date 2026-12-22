@@ -353,7 +353,7 @@ export function ReceptionBillsPanel({
             {recentInvoicesQuery.isLoading ? (
               <div className="h-24 animate-pulse rounded bg-slate-100" />
             ) : recentInvoices.length === 0 ? (
-              <p className="text-sm text-slate-500">{t('billing.bills.noInvoicesYet')}</p>
+              <p className="text-sm text-slate-600">{t('billing.bills.noInvoicesYet')}</p>
             ) : (
               <ul className="space-y-2">
                 {recentInvoices.map((inv) => (
@@ -449,7 +449,7 @@ export function ReceptionBillsPanel({
             <h2 className="text-base font-semibold text-slate-900">
               {t('billing.bills.title')} — {selectedPatient.name} ({selectedPatient.uhid})
             </h2>
-            <p className="text-xs text-slate-500">{selectedPatient.mobile}</p>
+            <p className="text-xs text-slate-600">{selectedPatient.mobile}</p>
           </div>
           <Button
             size="sm"
@@ -481,7 +481,7 @@ export function ReceptionBillsPanel({
                 id="bill-create-doctor"
                 value={createDoctorId}
                 onChange={(e) => setCreateDoctorId(e.target.value)}
-                className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="">No specific doctor</option>
                 {doctors.map((doc) => (
@@ -498,7 +498,7 @@ export function ReceptionBillsPanel({
                     aria-label={`Bill service item ${idx + 1}`}
                     value={line.serviceId}
                     onChange={(e) => handleSelectCatalogRow(setCreateLines, idx, e.target.value)}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-3"
+                    className="min-h-11 sm:h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-3 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                   >
                     <option value="">Custom line</option>
                     {services.map((svc) => (
@@ -623,7 +623,7 @@ export function ReceptionBillsPanel({
         {patientInvoicesQuery.isLoading ? (
           <div className="h-12 animate-pulse rounded bg-slate-100" />
         ) : patientInvoices.length === 0 ? (
-          <p className="text-sm text-slate-500">{t('billing.bills.noInvoicesYet')}</p>
+          <p className="text-sm text-slate-600">{t('billing.bills.noInvoicesYet')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {patientInvoices.map((inv) => {
@@ -677,7 +677,7 @@ export function ReceptionBillsPanel({
                               doctorId: e.target.value || null,
                             })
                           }
-                          className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs"
+                          className="min-h-11 sm:h-8 rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                         >
                           <option value="">No specific doctor</option>
                           {doctors.map((doc) => (
@@ -730,7 +730,7 @@ export function ReceptionBillsPanel({
                             void qc.invalidateQueries({ queryKey: ['invoices'] });
                           }, 400);
                         }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-xs font-medium text-white hover:bg-teal-800"
+                        className="inline-flex min-h-11 sm:h-8 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-xs font-medium text-white hover:bg-teal-800"
                       >
                         <FileText className="h-3.5 w-3.5" />
                         <span>{t('billing.bills.downloadPdf')}</span>
@@ -745,7 +745,7 @@ export function ReceptionBillsPanel({
                             void qc.invalidateQueries({ queryKey: ['invoices'] });
                           }, 400);
                         }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                        className="inline-flex min-h-11 sm:h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50"
                       >
                         <FileText className="h-3.5 w-3.5" />
                         <span>{t('billing.bills.reprintDuplicatePdf')}</span>
@@ -774,7 +774,7 @@ export function ReceptionBillsPanel({
                         href={buildWhatsAppLink(activeInvoice.patient.mobile, whatsappBillMessage)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
+                        className="inline-flex min-h-11 sm:h-8 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                         <span>{t('billing.bills.shareWhatsapp')}</span>
@@ -1123,7 +1123,7 @@ export function ReceptionBillsPanel({
               {/* Patient & Doctor Metadata */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3 text-xs">
-                  <p className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                  <p className="text-[10px] font-semibold tracking-wider text-slate-600 uppercase">
                     Patient Details
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-slate-900">
@@ -1145,7 +1145,7 @@ export function ReceptionBillsPanel({
                 </div>
 
                 <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3 text-xs">
-                  <p className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                  <p className="text-[10px] font-semibold tracking-wider text-slate-600 uppercase">
                     Consulting Doctor
                   </p>
                   {doctorName ? (
@@ -1329,7 +1329,7 @@ export function ReceptionBillsPanel({
                       )}
                       <div className="text-xs">
                         <p className="font-semibold text-slate-900">Verify Invoice</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-600">
                           Scan QR or open link (no medical data shown):
                         </p>
                         <Link
@@ -1342,7 +1342,7 @@ export function ReceptionBillsPanel({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-600">
                       Draft preview — finalize to issue invoice number and verification QR.
                     </p>
                   )}

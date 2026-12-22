@@ -363,7 +363,7 @@ export function PatientProfilePanel({
                   {patient.altMobile ? ` / ${patient.altMobile}` : ''}
                 </p>
 
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   {t('patients.profile.consentMeta', {
                     staff: patient.consent.recordedBy,
                     date: formatDateTimeIST(patient.consent.givenAt),
@@ -486,7 +486,7 @@ export function PatientProfilePanel({
                   id="edit-pat-gender"
                   value={editGender}
                   onChange={(e) => setEditGender(e.target.value as PatientGender)}
-                  className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="male">{t('patients.gender.male')}</option>
                   <option value="female">{t('patients.gender.female')}</option>
@@ -529,7 +529,7 @@ export function PatientProfilePanel({
                   id="edit-pat-blood"
                   value={editBloodGroup}
                   onChange={(e) => setEditBloodGroup(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="">—</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown'].map((bg) => (
@@ -634,35 +634,35 @@ export function PatientProfilePanel({
       {/* Summary metrics */}
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.visitCount')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.visitCount')}</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">{summary.visitCount}</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.firstVisit')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.firstVisit')}</p>
           <p className="mt-1 text-sm font-medium text-slate-900">
             {summary.firstVisitDate ? formatDateIST(summary.firstVisitDate) : '—'}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.lastVisit')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.lastVisit')}</p>
           <p className="mt-1 text-sm font-medium text-slate-900">
             {summary.lastVisitDate ? formatDateIST(summary.lastVisitDate) : '—'}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.lastDoctor')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.lastDoctor')}</p>
           <p className="mt-1 truncate text-sm font-medium text-slate-900">
             {summary.lastDoctor?.name ?? '—'}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.activePlans')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.activePlans')}</p>
           <p className="mt-1 text-lg font-semibold text-slate-900">
             {summary.activeTreatmentPlans.length}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <p className="text-xs text-slate-500">{t('patients.profile.outstandingBalance')}</p>
+          <p className="text-xs text-slate-600">{t('patients.profile.outstandingBalance')}</p>
           <p
             className={`mt-1 text-lg font-semibold ${
               summary.outstandingBalancePaise > 0 ? 'text-red-700' : 'text-slate-900'
@@ -682,7 +682,7 @@ export function PatientProfilePanel({
               <p className="text-sm font-medium text-slate-900">
                 {t('patients.profile.checkInCardTitle')}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 {summary.lastDoctor
                   ? t('patients.profile.checkInPreselectedDoctor', {
                       doctor: summary.lastDoctor.name,
@@ -696,7 +696,7 @@ export function PatientProfilePanel({
               aria-label={t('visits.selectDoctor')}
               value={effectiveDoctorId}
               onChange={(e) => setCheckInDoctorId(e.target.value)}
-              className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+              className="min-h-11 sm:h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
             >
               {doctors.length === 0 ? (
                 <option value="">{t('visits.noDoctorsAvailable')}</option>
@@ -712,7 +712,7 @@ export function PatientProfilePanel({
               aria-label="Visit type"
               value={visitType}
               onChange={(e) => setVisitType(e.target.value as 'follow-up' | 'new')}
-              className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+              className="min-h-11 sm:h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
             >
               <option value="follow-up">{t('patients.profile.checkInFollowUp')}</option>
               <option value="new">{t('patients.profile.checkInNewComplaint')}</option>
@@ -762,7 +762,7 @@ export function PatientProfilePanel({
                 <div>
                   <span className="font-medium text-slate-900">{plan.title}</span>
                   {plan.doctorName && (
-                    <span className="ml-2 text-xs text-slate-500">· {plan.doctorName}</span>
+                    <span className="ml-2 text-xs text-slate-600">· {plan.doctorName}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
@@ -785,7 +785,7 @@ export function PatientProfilePanel({
         <CardContent className="space-y-4">
           <div className="space-y-2">
             {patient.otherMedications.length === 0 ? (
-              <p className="text-sm text-slate-500">{t('patients.profile.noneYet')}</p>
+              <p className="text-sm text-slate-600">{t('patients.profile.noneYet')}</p>
             ) : (
               patient.otherMedications.map((med) =>
                 editingMedId === med.id ? (
@@ -811,7 +811,7 @@ export function PatientProfilePanel({
                           prescribedBy: e.target.value as PrescribedBy,
                         }))
                       }
-                      className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                      className="min-h-11 sm:h-10 rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                     >
                       <option value="this_clinic">{t('patients.prescribedBy.this_clinic')}</option>
                       <option value="other_doctor">
@@ -868,7 +868,7 @@ export function PatientProfilePanel({
                             : t('patients.profile.statusStopped')}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-600">
                         {t(`patients.prescribedBy.${med.prescribedBy}`)}
                         {med.since ? ` · Since ${med.since}` : ''}
                       </p>
@@ -955,7 +955,7 @@ export function PatientProfilePanel({
               aria-label={t('patients.profile.prescribedByLabel')}
               value={newMedPrescribedBy}
               onChange={(e) => setNewMedPrescribedBy(e.target.value as PrescribedBy)}
-              className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900"
+              className="min-h-11 sm:h-10 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
             >
               <option value="other_doctor">{t('patients.prescribedBy.other_doctor')}</option>
               <option value="this_clinic">{t('patients.prescribedBy.this_clinic')}</option>
@@ -986,7 +986,7 @@ export function PatientProfilePanel({
         <CardContent className="space-y-4">
           <div className="space-y-2">
             {patient.otherTreatments.length === 0 ? (
-              <p className="text-sm text-slate-500">{t('patients.profile.noneYet')}</p>
+              <p className="text-sm text-slate-600">{t('patients.profile.noneYet')}</p>
             ) : (
               patient.otherTreatments.map((tr) =>
                 editingTrId === tr.id ? (
@@ -1014,7 +1014,7 @@ export function PatientProfilePanel({
                           prescribedBy: e.target.value as PrescribedBy,
                         }))
                       }
-                      className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                      className="min-h-11 sm:h-10 rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                     >
                       <option value="other_doctor">
                         {t('patients.prescribedBy.other_doctor')}
@@ -1073,7 +1073,7 @@ export function PatientProfilePanel({
                             : t('patients.profile.statusStopped')}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-600">
                         {t(`patients.prescribedBy.${tr.prescribedBy}`)}
                         {tr.since ? ` · Since ${tr.since}` : ''}
                       </p>
@@ -1160,7 +1160,7 @@ export function PatientProfilePanel({
               aria-label={t('patients.profile.prescribedByLabel')}
               value={newTrPrescribedBy}
               onChange={(e) => setNewTrPrescribedBy(e.target.value as PrescribedBy)}
-              className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900"
+              className="min-h-11 sm:h-10 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
             >
               <option value="other_doctor">{t('patients.prescribedBy.other_doctor')}</option>
               <option value="this_clinic">{t('patients.prescribedBy.this_clinic')}</option>
@@ -1195,7 +1195,7 @@ export function PatientProfilePanel({
         </CardHeader>
         <CardContent>
           {summary.historyTimeline.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('patients.profile.historyEmpty')}</p>
+            <p className="text-sm text-slate-600">{t('patients.profile.historyEmpty')}</p>
           ) : (
             <div className="space-y-3">
               {summary.historyTimeline.map((entry) => (

@@ -12,7 +12,7 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Alert } from '../../components/ui/Alert';
@@ -418,7 +418,7 @@ function ClinicalNoteEditorForm({
             </p>
           </div>
         ) : (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             No consultation note recorded for this visit yet.
           </p>
         )}
@@ -501,7 +501,7 @@ function ClinicalNoteEditorForm({
             type="button"
             size="sm"
             variant="outline"
-            className="h-7 px-2 text-xs"
+            className="px-2 text-xs"
             onClick={() => {
               setIsDirty(true);
               setPrescription((prev) => [
@@ -516,7 +516,7 @@ function ClinicalNoteEditorForm({
         </div>
 
         {prescription.length === 0 ? (
-          <p className="text-xs text-slate-500">No medicines added yet.</p>
+          <p className="text-xs text-slate-600">No medicines added yet.</p>
         ) : (
           <div className="space-y-2">
             {prescription.map((line, idx) => (
@@ -661,20 +661,20 @@ function VitalsReadonlySummary({ vitals }: { vitals: VisitVitals | null | undefi
       vitals.weightKg === undefined &&
       vitals.heightCm === undefined)
   ) {
-    return <p className="text-xs text-slate-500">{t('doctor.slideOver.overview.noVitals')}</p>;
+    return <p className="text-xs text-slate-600">{t('doctor.slideOver.overview.noVitals')}</p>;
   }
 
   return (
     <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
       {vitals.tempC !== undefined && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">Temp:</span>{' '}
+          <span className="text-slate-600">Temp:</span>{' '}
           <span className="font-semibold text-slate-900">{vitals.tempC} °C</span>
         </div>
       )}
       {(vitals.bpSystolic !== undefined || vitals.bpDiastolic !== undefined) && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">BP:</span>{' '}
+          <span className="text-slate-600">BP:</span>{' '}
           <span className="font-semibold text-slate-900">
             {vitals.bpSystolic ?? '—'}/{vitals.bpDiastolic ?? '—'} mmHg
           </span>
@@ -682,25 +682,25 @@ function VitalsReadonlySummary({ vitals }: { vitals: VisitVitals | null | undefi
       )}
       {vitals.pulseBpm !== undefined && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">Pulse:</span>{' '}
+          <span className="text-slate-600">Pulse:</span>{' '}
           <span className="font-semibold text-slate-900">{vitals.pulseBpm} bpm</span>
         </div>
       )}
       {vitals.spo2Pct !== undefined && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">SpO₂:</span>{' '}
+          <span className="text-slate-600">SpO₂:</span>{' '}
           <span className="font-semibold text-slate-900">{vitals.spo2Pct}%</span>
         </div>
       )}
       {vitals.weightKg !== undefined && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">Weight:</span>{' '}
+          <span className="text-slate-600">Weight:</span>{' '}
           <span className="font-semibold text-slate-900">{vitals.weightKg} kg</span>
         </div>
       )}
       {vitals.heightCm !== undefined && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="text-slate-500">Height:</span>{' '}
+          <span className="text-slate-600">Height:</span>{' '}
           <span className="font-semibold text-slate-900">{vitals.heightCm} cm</span>
         </div>
       )}
@@ -738,15 +738,61 @@ export function PatientDetailSlideOver({
   const [planRupees, setPlanRupees] = useState('');
   const [planDesc, setPlanDesc] = useState('');
 
+  const drawerRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = drawerRef.current;
+    const selector =
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    if (panel) {
+      const firstFocusable = panel.querySelector<HTMLElement>(selector);
+      (firstFocusable ?? panel).focus();
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        e.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const focusables = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(selector),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        drawerRef.current.focus();
+        return;
+      }
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !drawerRef.current.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !drawerRef.current.contains(active)) {
+        e.preventDefault();
+        first.focus();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, []);
 
   const detailQuery = useQuery({
     queryKey: ['patients', 'detail', patientId],
@@ -894,14 +940,20 @@ export function PatientDetailSlideOver({
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="fixed inset-0 bg-slate-900/25" aria-hidden="true" onClick={onClose} />
+      <div
+        className="modal-backdrop-enter fixed inset-0 bg-slate-900/25"
+        aria-hidden="true"
+        onClick={onClose}
+      />
 
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label={`${headerName} record`}
         data-testid="patient-detail-slideover"
-        className="relative z-50 flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-2xl sm:w-[540px] lg:w-[680px]"
+        tabIndex={-1}
+        className="drawer-panel-enter relative z-50 flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-2xl focus:outline-none sm:w-[540px] lg:w-[680px]"
       >
         {/* Slide-over Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
@@ -937,7 +989,7 @@ export function PatientDetailSlideOver({
             type="button"
             aria-label={t('doctor.slideOver.close')}
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-5 w-5" />
           </button>
@@ -958,6 +1010,23 @@ export function PatientDetailSlideOver({
         <div
           role="tablist"
           aria-label="Patient record sections"
+          onKeyDown={(e) => {
+            const currentIndex = tabs.findIndex((tItem) => tItem.id === activeTab);
+            if (currentIndex < 0) return;
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setActiveTab(tabs[(currentIndex + 1) % tabs.length]!.id);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setActiveTab(tabs[(currentIndex - 1 + tabs.length) % tabs.length]!.id);
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              setActiveTab(tabs[0]!.id);
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              setActiveTab(tabs[tabs.length - 1]!.id);
+            }
+          }}
           className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-4 py-2"
         >
           {tabs.map((tab) => {
@@ -998,7 +1067,7 @@ export function PatientDetailSlideOver({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2 text-xs text-teal-700"
+                        className="min-h-11 sm:min-h-9 px-2.5 text-xs text-teal-700"
                         onClick={() => setActiveTab('today')}
                       >
                         {t('doctor.slideOver.overview.editVitals')}
@@ -1069,7 +1138,7 @@ export function PatientDetailSlideOver({
                         </div>
                       )}
                       {summary && (
-                        <p className="text-slate-500 sm:col-span-2">
+                        <p className="text-slate-600 sm:col-span-2">
                           Visits: {summary.visitCount} · First:{' '}
                           {summary.firstVisitDate ? formatDateIST(summary.firstVisitDate) : '—'} ·
                           Last: {summary.lastVisitDate ? formatDateIST(summary.lastVisitDate) : '—'}
@@ -1097,7 +1166,7 @@ export function PatientDetailSlideOver({
                         >
                           <div>
                             <p className="font-semibold text-slate-900">{plan.title}</p>
-                            <p className="text-slate-500">{plan.doctorName}</p>
+                            <p className="text-slate-600">{plan.doctorName}</p>
                           </div>
                           <div className="flex items-center gap-2">
                             <Badge variant="teal">{plan.status}</Badge>
@@ -1119,7 +1188,7 @@ export function PatientDetailSlideOver({
                 <div className="h-32 animate-pulse rounded bg-slate-100" />
               ) : (summary?.historyTimeline.length ?? 0) === 0 &&
                 (historyNotesQuery.data?.notes.length ?? 0) === 0 ? (
-                <p className="py-6 text-center text-sm text-slate-500">
+                <p className="py-6 text-center text-sm text-slate-600">
                   {t('doctor.slideOver.history.empty')}
                 </p>
               ) : (summary?.historyTimeline.length ?? 0) > 0 ? (
@@ -1236,6 +1305,21 @@ export function PatientDetailSlideOver({
                           <span className="font-medium">Treatment:</span> {rich.treatmentDone}
                         </p>
                       )}
+                      {rich.prescription.length > 0 && (
+                        <div className="rounded bg-slate-50 p-2">
+                          <p className="mb-1 font-medium text-slate-800">
+                            {t('doctor.slideOver.history.prescription')}:
+                          </p>
+                          <ul className="space-y-0.5 text-slate-700">
+                            {rich.prescription.map((rx, idx) => (
+                              <li key={idx}>
+                                • {rx.drug} {rx.dose} {rx.frequency} {rx.duration}
+                                {rx.instructions ? ` (${rx.instructions})` : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {rich.sharedNotes && (
                         <p className="text-slate-700">
                           <span className="font-medium">
@@ -1243,6 +1327,22 @@ export function PatientDetailSlideOver({
                           </span>{' '}
                           {rich.sharedNotes}
                         </p>
+                      )}
+                      {rich.followUpDate && (
+                        <p className="font-medium text-teal-800">
+                          {t('doctor.slideOver.history.followUp', {
+                            date: formatDateIST(rich.followUpDate),
+                          })}
+                        </p>
+                      )}
+                      {'privateNote' in rich && rich.privateNote && (
+                        <div className="rounded border border-amber-200 bg-amber-50 p-2 text-amber-950">
+                          <p className="flex items-center gap-1 font-semibold">
+                            <Lock className="h-3 w-3" />
+                            <span>{t('doctor.slideOver.history.privateNote')}</span>
+                          </p>
+                          <p className="mt-0.5">{rich.privateNote}</p>
+                        </div>
                       )}
                     </CardContent>
                   </Card>
@@ -1264,7 +1364,7 @@ export function PatientDetailSlideOver({
                     <div className="h-20 animate-pulse rounded bg-slate-100" />
                   ) : patient?.otherMedications.length === 0 &&
                     patient?.otherTreatments.length === 0 ? (
-                    <p className="text-slate-500">{t('patients.profile.noneYet')}</p>
+                    <p className="text-slate-600">{t('patients.profile.noneYet')}</p>
                   ) : (
                     <div className="space-y-2">
                       {patient?.otherMedications.map((med) => (
@@ -1282,7 +1382,7 @@ export function PatientDetailSlideOver({
                                   : t('patients.profile.statusStopped')}
                               </Badge>
                             </div>
-                            <p className="text-slate-500">
+                            <p className="text-slate-600">
                               {t(`patients.prescribedBy.${med.prescribedBy}`)}
                               {med.since ? ` · since ${med.since}` : ''}
                             </p>
@@ -1290,7 +1390,7 @@ export function PatientDetailSlideOver({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-2 text-xs"
+                            className="min-h-11 sm:min-h-9 px-2.5 text-xs"
                             onClick={() =>
                               otherTreatmentsMutation.mutate({
                                 action: 'update_medication',
@@ -1319,7 +1419,7 @@ export function PatientDetailSlideOver({
                                   : t('patients.profile.statusStopped')}
                               </Badge>
                             </div>
-                            <p className="text-slate-500">
+                            <p className="text-slate-600">
                               {t(`patients.prescribedBy.${tr.prescribedBy}`)}
                               {tr.provider ? ` · ${tr.provider}` : ''}
                               {tr.since ? ` · since ${tr.since}` : ''}
@@ -1328,7 +1428,7 @@ export function PatientDetailSlideOver({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-2 text-xs"
+                            className="min-h-11 sm:min-h-9 px-2.5 text-xs"
                             onClick={() =>
                               otherTreatmentsMutation.mutate({
                                 action: 'update_treatment',
@@ -1364,7 +1464,7 @@ export function PatientDetailSlideOver({
                       aria-label={t('patients.profile.prescribedByLabel')}
                       value={newMedBy}
                       onChange={(e) => setNewMedBy(e.target.value as PrescribedBy)}
-                      className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
+                      className="min-h-11 sm:h-8 rounded border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                     >
                       <option value="other_doctor">
                         {t('patients.prescribedBy.other_doctor')}
@@ -1422,7 +1522,7 @@ export function PatientDetailSlideOver({
                   {(historyNotesQuery.data?.notes ?? []).every(
                     (n) => n.prescription.length === 0,
                   ) ? (
-                    <p className="text-slate-500">
+                    <p className="text-slate-600">
                       {t('doctor.slideOver.medications.noPastPrescriptions')}
                     </p>
                   ) : (
@@ -1462,7 +1562,7 @@ export function PatientDetailSlideOver({
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     {t('doctor.slideOver.payments.totalBilled')}
                   </p>
                   <p className="mt-1 text-base font-semibold text-slate-900">
@@ -1470,7 +1570,7 @@ export function PatientDetailSlideOver({
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     {t('doctor.slideOver.payments.totalPaid')}
                   </p>
                   <p className="mt-1 text-base font-semibold text-emerald-800">
@@ -1478,7 +1578,7 @@ export function PatientDetailSlideOver({
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     {t('doctor.slideOver.payments.balanceDue')}
                   </p>
                   <p
@@ -1504,7 +1604,7 @@ export function PatientDetailSlideOver({
                   {patientInvoicesQuery.isLoading ? (
                     <div className="h-16 animate-pulse rounded bg-slate-100" />
                   ) : (patientInvoicesQuery.data?.invoices ?? []).length === 0 ? (
-                    <p className="text-slate-500">{t('doctor.slideOver.payments.noInvoices')}</p>
+                    <p className="text-slate-600">{t('doctor.slideOver.payments.noInvoices')}</p>
                   ) : (
                     <ul className="space-y-2">
                       {(patientInvoicesQuery.data?.invoices ?? []).map((inv) => (
@@ -1513,23 +1613,33 @@ export function PatientDetailSlideOver({
                           className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2.5"
                         >
                           <div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono font-semibold text-slate-900">
                                 {inv.invoiceRef}
                               </span>
-                              <Badge
-                                variant={
-                                  inv.paymentStatus === 'PAID'
-                                    ? 'green'
-                                    : inv.paymentStatus === 'PARTLY PAID'
-                                      ? 'amber'
-                                      : 'red'
-                                }
-                              >
-                                {inv.paymentStatus}
-                              </Badge>
+                              {inv.kind === 'credit_note' ? (
+                                <Badge variant="amber">Credit Note</Badge>
+                              ) : inv.hasCreditNote ? (
+                                <Badge variant="amber">
+                                  Credited{inv.creditNoteNo ? ` (${inv.creditNoteNo})` : ''}
+                                </Badge>
+                              ) : inv.status === 'cancelled' ? (
+                                <Badge variant="neutral">Cancelled</Badge>
+                              ) : (
+                                <Badge
+                                  variant={
+                                    inv.paymentStatus === 'PAID'
+                                      ? 'green'
+                                      : inv.paymentStatus === 'PARTLY PAID'
+                                        ? 'amber'
+                                        : 'red'
+                                  }
+                                >
+                                  {inv.paymentStatus}
+                                </Badge>
+                              )}
                             </div>
-                            <p className="text-slate-500">
+                            <p className="text-slate-600">
                               {formatDateIST(inv.createdAt)} · Total {formatINR(inv.totalPaise)} ·
                               Paid {formatINR(inv.paidPaise)}
                             </p>
@@ -1559,7 +1669,7 @@ export function PatientDetailSlideOver({
                   {patientInstallmentsQuery.isLoading ? (
                     <div className="h-16 animate-pulse rounded bg-slate-100" />
                   ) : (patientInstallmentsQuery.data?.installmentPlans ?? []).length === 0 ? (
-                    <p className="text-slate-500">
+                    <p className="text-slate-600">
                       {t('doctor.slideOver.payments.noInstallments')}
                     </p>
                   ) : (
@@ -1619,7 +1729,7 @@ export function PatientDetailSlideOver({
                   {patientPaymentsQuery.isLoading ? (
                     <div className="h-16 animate-pulse rounded bg-slate-100" />
                   ) : (patientPaymentsQuery.data?.payments ?? []).length === 0 ? (
-                    <p className="text-slate-500">{t('doctor.slideOver.payments.noReceipts')}</p>
+                    <p className="text-slate-600">{t('doctor.slideOver.payments.noReceipts')}</p>
                   ) : (
                     <ul className="space-y-1.5">
                       {(patientPaymentsQuery.data?.payments ?? []).map((pay) => (
@@ -1631,7 +1741,7 @@ export function PatientDetailSlideOver({
                             <p className="font-mono font-semibold text-slate-900">
                               {pay.receiptNo} · {formatINR(pay.amountPaise)}
                             </p>
-                            <p className="text-slate-500">
+                            <p className="text-slate-600">
                               {formatDateTimeIST(pay.paidAt)} · {pay.mode}
                               {pay.isReversal ? ' (Reversal)' : ''}
                             </p>
@@ -1660,7 +1770,7 @@ export function PatientDetailSlideOver({
                 </CardHeader>
                 <CardContent className="space-y-3 py-3 text-xs">
                   {(treatmentPlansQuery.data?.treatmentPlans ?? []).length === 0 ? (
-                    <p className="text-slate-500">{t('patients.profile.noneYet')}</p>
+                    <p className="text-slate-600">{t('patients.profile.noneYet')}</p>
                   ) : (
                     <ul className="space-y-2">
                       {treatmentPlansQuery.data!.treatmentPlans.map((plan) => (
@@ -1673,7 +1783,7 @@ export function PatientDetailSlideOver({
                             {plan.description && (
                               <p className="text-slate-600">{plan.description}</p>
                             )}
-                            <p className="text-slate-500">
+                            <p className="text-slate-600">
                               {plan.doctorName} · {formatINR(plan.estimatedTotalPaise)}
                             </p>
                           </div>
@@ -1687,7 +1797,7 @@ export function PatientDetailSlideOver({
                                   status: e.target.value as TreatmentPlanStatus,
                                 })
                               }
-                              className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
+                              className="min-h-11 sm:h-8 rounded border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                             >
                               <option value="planned">planned</option>
                               <option value="active">active</option>

@@ -197,7 +197,8 @@ describe('Phase 7 Client: Bills Tab, A4 Preview, Finalize, Credit Note, QR Verif
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_WITH_BRANDING);
@@ -440,7 +441,8 @@ describe('Phase 7 Client: Bills Tab, A4 Preview, Finalize, Credit Note, QR Verif
 
   it('renders public /verify/:token page with ONLY clinic name, invoice number, date, and amount (and error on invalid token)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       if (url === '/api/invoices/verify/validtok1234567890') {
         return jsonResponse({
           verified: true,
@@ -473,7 +475,8 @@ describe('Phase 7 Client: Bills Tab, A4 Preview, Finalize, Credit Note, QR Verif
 
   it('lets Admin upload logo & stamp on /admin/settings and Doctor upload signature & toggle bill permission on /doctor', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url === '/api/settings' && method === 'GET') return jsonResponse(SETTINGS_WITH_BRANDING);

@@ -29,6 +29,7 @@ import {
 } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { applyVisitUpdateToQueueData, useVisitQueue } from '../../hooks/useVisitQueueSocket';
 import { apiFetch } from '../../lib/api';
 import { playArrivalChime } from '../../lib/chime';
@@ -104,84 +105,68 @@ function CompleteConsultationDialog({
       ? formatISTDateKeyFromDate(new Date(existingNote.followUpDate))
       : '');
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onCancel]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="complete-consult-title"
-        className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+    <ModalDialog onClose={onCancel} labelledBy="complete-consult-title" panelClassName="p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 id="complete-consult-title" className="text-base font-semibold text-slate-900">
+            {t('doctor.completeDialog.title')}
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {visit.patient.name} · {t('doctor.completeDialog.subtitle')}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label={t('doctor.completeDialog.cancel')}
+          onClick={onCancel}
+          className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <form
+        className="mt-4 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onConfirm({ diagnosis: diagnosis.trim(), followUpDate });
+        }}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 id="complete-consult-title" className="text-base font-semibold text-slate-900">
-              {t('doctor.completeDialog.title')}
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {visit.patient.name} · {t('doctor.completeDialog.subtitle')}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={t('doctor.completeDialog.cancel')}
-            onClick={onCancel}
-            className="rounded p-1 text-slate-500 hover:bg-slate-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
+        <div className="space-y-1">
+          <Label htmlFor="complete-diagnosis">{t('doctor.completeDialog.diagnosisLabel')}</Label>
+          <Input
+            id="complete-diagnosis"
+            data-autofocus
+            value={diagnosis}
+            onChange={(e) => setDiagnosisDraft(e.target.value)}
+            placeholder={t('doctor.completeDialog.diagnosisPlaceholder')}
+            autoFocus
+          />
         </div>
 
-        <form
-          className="mt-4 space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onConfirm({ diagnosis: diagnosis.trim(), followUpDate });
-          }}
-        >
-          <div className="space-y-1">
-            <Label htmlFor="complete-diagnosis">{t('doctor.completeDialog.diagnosisLabel')}</Label>
-            <Input
-              id="complete-diagnosis"
-              value={diagnosis}
-              onChange={(e) => setDiagnosisDraft(e.target.value)}
-              placeholder={t('doctor.completeDialog.diagnosisPlaceholder')}
-              autoFocus
-            />
-          </div>
+        <div className="space-y-1">
+          <Label htmlFor="complete-followup">{t('doctor.completeDialog.followUpLabel')}</Label>
+          <Input
+            id="complete-followup"
+            type="date"
+            value={followUpDate}
+            onChange={(e) => setFollowUpDraft(e.target.value)}
+          />
+          <p className="text-[11px] text-slate-600">{t('doctor.completeDialog.followUpHint')}</p>
+        </div>
 
-          <div className="space-y-1">
-            <Label htmlFor="complete-followup">{t('doctor.completeDialog.followUpLabel')}</Label>
-            <Input
-              id="complete-followup"
-              type="date"
-              value={followUpDate}
-              onChange={(e) => setFollowUpDraft(e.target.value)}
-            />
-            <p className="text-[11px] text-slate-500">{t('doctor.completeDialog.followUpHint')}</p>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-              {t('doctor.completeDialog.cancel')}
-            </Button>
-            <Button type="submit" size="sm" disabled={isPending}>
-              <CheckCircle2 className="h-4 w-4" />
-              <span>{t('doctor.completeDialog.confirm')}</span>
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            {t('doctor.completeDialog.cancel')}
+          </Button>
+          <Button type="submit" size="sm" disabled={isPending}>
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{t('doctor.completeDialog.confirm')}</span>
+          </Button>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -355,6 +340,10 @@ export function DoctorPage() {
   );
   const onHoldVisits = useMemo(() => visits.filter((v) => v.status === 'On Hold'), [visits]);
   const arrivingVisits = useMemo(() => visits.filter((v) => v.status === 'Expected'), [visits]);
+  const flaggedVisits = useMemo(
+    () => queueQuery.data?.flaggedVisits ?? [],
+    [queueQuery.data?.flaggedVisits],
+  );
   const finishedVisits = useMemo(
     () => visits.filter((v) => FINISHED_STATUSES.has(v.status)),
     [visits],
@@ -828,7 +817,7 @@ export function DoctorPage() {
             <Button
               size="sm"
               variant="primary"
-              className="h-8 px-2.5 text-xs"
+              className="min-h-9 px-2.5 text-xs"
               disabled={transitionMutation.isPending}
               onClick={() => {
                 setSelectedVisitId(visit.id);
@@ -846,7 +835,7 @@ export function DoctorPage() {
             <Button
               size="sm"
               variant="primary"
-              className="h-8 px-2.5 text-xs"
+              className="min-h-9 px-2.5 text-xs"
               onClick={() => {
                 setSelectedVisitId(visit.id);
                 setCompletingVisitId(visit.id);
@@ -860,7 +849,7 @@ export function DoctorPage() {
             <Button
               size="sm"
               variant="outline"
-              className="h-8 px-2.5 text-xs"
+              className="min-h-9 px-2.5 text-xs"
               disabled={transitionMutation.isPending}
               onClick={() => {
                 setSelectedVisitId(visit.id);
@@ -875,7 +864,7 @@ export function DoctorPage() {
             <Button
               size="sm"
               variant="primary"
-              className="h-8 px-2.5 text-xs"
+              className="min-h-9 px-2.5 text-xs"
               disabled={transitionMutation.isPending}
               onClick={() => {
                 setSelectedVisitId(visit.id);
@@ -892,7 +881,7 @@ export function DoctorPage() {
           <Button
             size="sm"
             variant="ghost"
-            className="ml-auto h-8 px-2.5 text-xs text-teal-700"
+            className="ml-auto min-h-9 px-2.5 text-xs text-teal-700"
             onClick={() => {
               setSelectedVisitId(visit.id);
               setSlideOverState({ visitId: visit.id, initialTab: 'today' });
@@ -939,7 +928,7 @@ export function DoctorPage() {
         <Badge variant="neutral">{items.length}</Badge>
       </div>
       {items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-400">
+        <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-600">
           None
         </p>
       ) : (
@@ -993,7 +982,7 @@ export function DoctorPage() {
                   aria-label={t('visits.filterDoctor')}
                   value={effectiveDoctorFilter}
                   onChange={(e) => setDoctorFilter(e.target.value)}
-                  className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                  className="min-h-11 sm:h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="all">{t('doctor.allDoctors')}</option>
                   {doctors.map((doc) => (
@@ -1023,7 +1012,7 @@ export function DoctorPage() {
                 className="h-8 gap-1.5 px-2.5 text-xs"
               >
                 {chimeMuted ? (
-                  <VolumeX className="h-3.5 w-3.5 text-slate-500" />
+                  <VolumeX className="h-3.5 w-3.5 text-slate-600" />
                 ) : (
                   <Volume2 className="h-3.5 w-3.5 text-teal-700" />
                 )}
@@ -1071,7 +1060,7 @@ export function DoctorPage() {
               </span>
             </div>
             {inConsultationVisits.length === 0 && (
-              <span className="text-xs text-slate-500">{t('doctor.nowSeeingEmpty')}</span>
+              <span className="text-xs text-slate-600">{t('doctor.nowSeeingEmpty')}</span>
             )}
           </div>
 
@@ -1103,7 +1092,7 @@ export function DoctorPage() {
                         </button>
                         <ConsultDuration startedAt={visit.startedAt} />
                         {isAdmin && (
-                          <span className="text-xs text-slate-500">· {visit.doctor.name}</span>
+                          <span className="text-xs text-slate-600">· {visit.doctor.name}</span>
                         )}
                         {visit.chiefComplaint && (
                           <span className="text-xs text-slate-600">· {visit.chiefComplaint}</span>
@@ -1120,7 +1109,7 @@ export function DoctorPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 text-xs"
+                          className="min-h-9 text-xs"
                           onClick={() =>
                             setSlideOverState({ visitId: visit.id, initialTab: 'today' })
                           }
@@ -1132,7 +1121,7 @@ export function DoctorPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 text-xs"
+                              className="min-h-9 text-xs"
                               onClick={() => openHoldPicker(visit.id, 'now-seeing')}
                             >
                               {t('doctor.actions.hold')}
@@ -1140,7 +1129,7 @@ export function DoctorPage() {
                             <Button
                               size="sm"
                               variant="primary"
-                              className="h-8 text-xs"
+                              className="min-h-9 text-xs"
                               onClick={() => setCompletingVisitId(visit.id)}
                             >
                               {t('doctor.actions.complete')}
@@ -1203,7 +1192,7 @@ export function DoctorPage() {
               {queueQuery.error.message}
             </Alert>
           ) : visits.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-500">{t('visits.emptyQueue')}</p>
+            <p className="py-4 text-center text-sm text-slate-600">{t('visits.emptyQueue')}</p>
           ) : (
             <>
               <div className="grid gap-5">
@@ -1231,6 +1220,53 @@ export function DoctorPage() {
                   {showCompleted && (
                     <ul className="mt-2 space-y-2">{finishedVisits.map(renderVisitRow)}</ul>
                   )}
+                </div>
+              )}
+
+              {flaggedVisits.length > 0 && (
+                <div
+                  data-testid="doctor-flagged-visits"
+                  className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3"
+                >
+                  <p className="text-xs font-semibold text-amber-950">
+                    {t('visits.needsReviewHeading', { count: flaggedVisits.length })}
+                  </p>
+                  <ul className="space-y-2">
+                    {flaggedVisits.map((fv) => (
+                      <li
+                        key={fv.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-200 bg-white px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900">{fv.patient.name}</span>{' '}
+                          <span className="font-mono text-slate-600">({fv.patient.uhid})</span> ·{' '}
+                          <span className="text-slate-600">
+                            {fv.date} · {fv.status}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isDoctor && fv.status === 'In Consultation' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setCompletingVisitId(fv.id)}
+                            >
+                              {t('doctor.actions.complete')}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setSlideOverState({ visitId: fv.id, initialTab: 'today' })
+                            }
+                          >
+                            {t('doctor.openRecord')}
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </>
@@ -1295,7 +1331,7 @@ export function DoctorPage() {
                     className="h-14 max-w-[180px] rounded border border-slate-200 bg-white object-contain p-1.5"
                   />
                 ) : (
-                  <span className="text-xs text-slate-500">{t('doctor.signatureNone')}</span>
+                  <span className="text-xs text-slate-600">{t('doctor.signatureNone')}</span>
                 )}
               </div>
             </div>

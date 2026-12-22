@@ -379,25 +379,58 @@ export async function refreshAuthSession(input: {
 
 export async function revokeSession(input: {
   sessionId?: string;
+  refreshCookie?: string;
   actorId?: string;
   actorRoles?: Role[];
   ip: string;
   userAgent?: string;
 }): Promise<void> {
-  if (!input.sessionId || !mongoose.Types.ObjectId.isValid(input.sessionId)) {
+  let targetSessionId = input.sessionId;
+  let resolvedActorId = input.actorId;
+
+  if (!targetSessionId && input.refreshCookie) {
+    const dotIdx = input.refreshCookie.indexOf('.');
+    if (dotIdx <= 0) {
+      return;
+    }
+    const candidateId = input.refreshCookie.slice(0, dotIdx);
+    const secret = input.refreshCookie.slice(dotIdx + 1);
+    if (!mongoose.Types.ObjectId.isValid(candidateId) || !secret) {
+      return;
+    }
+    const session = await AuthSession.findById(candidateId).select(
+      '+refreshTokenHash userId revokedAt',
+    );
+    if (!session || session.revokedAt) {
+      return;
+    }
+    const presentedHash = hashTokenSecret(secret);
+    if (!timingSafeEqualHex(presentedHash, session.refreshTokenHash)) {
+      return;
+    }
+    targetSessionId = session.id;
+    resolvedActorId = resolvedActorId ?? String(session.userId);
+  }
+
+  if (!targetSessionId || !mongoose.Types.ObjectId.isValid(targetSessionId)) {
     return;
   }
+
   const now = new Date();
-  await AuthSession.updateOne(
-    { _id: input.sessionId, revokedAt: { $exists: false } },
+  const updateResult = await AuthSession.updateOne(
+    { _id: targetSessionId, revokedAt: { $exists: false } },
     { $set: { revokedAt: now } },
   );
+  if (updateResult.modifiedCount === 0) {
+    return;
+  }
+
   await recordAudit({
-    actorId: input.actorId,
+    actorId: resolvedActorId,
     actorRoles: input.actorRoles,
     action: 'auth.logout',
     entity: 'AuthSession',
-    entityId: input.sessionId,
+    entityId: targetSessionId,
     ip: input.ip,
     userAgent: input.userAgent,
   });

@@ -165,7 +165,7 @@ export function AppointmentRowItem({
                 ) : (
                   <span className="text-sm font-semibold text-slate-900">{appt.patient.name}</span>
                 )}
-                <span className="text-slate-500">{appt.patient.uhid}</span>
+                <span className="text-slate-600">{appt.patient.uhid}</span>
                 {appt.patient.allergies.length > 0 && (
                   <Badge variant="red" className="gap-1">
                     <AlertCircle className="h-3 w-3" />
@@ -192,9 +192,9 @@ export function AppointmentRowItem({
             <span className="font-medium">{appt.doctor.name}</span>
             {appt.reason ? ` · ${appt.reason}` : ''}
           </p>
-          {appt.notes && <p className="text-slate-500">{appt.notes}</p>}
+          {appt.notes && <p className="text-slate-600">{appt.notes}</p>}
           {appt.status === 'Cancelled' && appt.cancelledReason && (
-            <p className="text-slate-500">Cancelled: {appt.cancelledReason}</p>
+            <p className="text-slate-600">Cancelled: {appt.cancelledReason}</p>
           )}
         </div>
 
@@ -230,7 +230,7 @@ export function AppointmentRowItem({
                 type="button"
                 size="sm"
                 variant="primary"
-                className="h-7 px-2.5 text-xs"
+                className="px-2.5 text-xs"
                 disabled={checkInMutation.isPending}
                 onClick={() => checkInMutation.mutate('Waiting')}
               >
@@ -241,7 +241,7 @@ export function AppointmentRowItem({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2 text-xs"
+                className="px-2 text-xs"
                 disabled={checkInMutation.isPending}
                 onClick={() => checkInMutation.mutate('Arrived')}
               >
@@ -251,7 +251,7 @@ export function AppointmentRowItem({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2 text-xs"
+                className="px-2 text-xs"
                 disabled={checkInMutation.isPending}
                 onClick={() => checkInMutation.mutate('Expected')}
               >
@@ -265,7 +265,7 @@ export function AppointmentRowItem({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-xs text-slate-700"
+            className="px-2 text-xs text-slate-700"
             disabled={updateMutation.isPending}
             onClick={() => {
               setRescheduleDate(
@@ -287,7 +287,7 @@ export function AppointmentRowItem({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-xs text-amber-800 hover:bg-amber-50"
+              className="px-2 text-xs text-amber-800 hover:bg-amber-50"
               disabled={updateMutation.isPending}
               onClick={() => updateMutation.mutate({ status: 'Missed' })}
             >
@@ -300,7 +300,7 @@ export function AppointmentRowItem({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
+              className="px-2 text-xs text-red-700 hover:bg-red-50"
               disabled={updateMutation.isPending}
               onClick={() => {
                 setCancelling((prev) => !prev);

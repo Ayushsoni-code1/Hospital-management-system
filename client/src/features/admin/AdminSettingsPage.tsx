@@ -18,6 +18,7 @@ import {
 } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { apiFetch } from '../../lib/api';
 import { formatDateTimeIST } from '../../lib/format';
 import type { ClinicSettings } from '../../types/settings';
@@ -117,6 +118,7 @@ export function AdminSettingsPage() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [stampFile, setStampFile] = useState<File | null>(null);
   const [brandingError, setBrandingError] = useState<string | null>(null);
+  const [revokeKioskTarget, setRevokeKioskTarget] = useState<KioskTokenRecord | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const stampInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -338,7 +340,7 @@ export function AdminSettingsPage() {
                     className="h-12 w-12 rounded border border-slate-200 bg-white object-contain p-1"
                   />
                 ) : (
-                  <span className="text-xs text-slate-500">Not uploaded</span>
+                  <span className="text-xs text-slate-600">Not uploaded</span>
                 )}
               </div>
               <Input
@@ -377,7 +379,7 @@ export function AdminSettingsPage() {
                     className="h-12 w-12 rounded border border-slate-200 bg-white object-contain p-1"
                   />
                 ) : (
-                  <span className="text-xs text-slate-500">Not uploaded</span>
+                  <span className="text-xs text-slate-600">Not uploaded</span>
                 )}
               </div>
               <Input
@@ -471,11 +473,11 @@ export function AdminSettingsPage() {
           )}
 
           {(kioskTokensQuery.data?.kioskTokens?.length ?? 0) === 0 ? (
-            <p className="text-sm text-slate-500">{t('admin.kioskEmpty')}</p>
+            <p className="text-sm text-slate-600">{t('admin.kioskEmpty')}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 text-slate-500 uppercase">
+                <thead className="border-b border-slate-200 text-slate-600 uppercase">
                   <tr>
                     <th className="py-2 pr-3">Screen Label</th>
                     <th className="px-2 py-2">Created By</th>
@@ -504,7 +506,7 @@ export function AdminSettingsPage() {
                             size="sm"
                             variant="destructive"
                             disabled={revokeKioskMutation.isPending}
-                            onClick={() => revokeKioskMutation.mutate(kt.id)}
+                            onClick={() => setRevokeKioskTarget(kt)}
                           >
                             <XCircle className="h-3.5 w-3.5" />
                             <span>Revoke</span>
@@ -519,6 +521,44 @@ export function AdminSettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      {revokeKioskTarget && (
+        <ModalDialog
+          onClose={() => setRevokeKioskTarget(null)}
+          labelledBy="revoke-kiosk-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="revoke-kiosk-title" className="text-base font-semibold text-slate-900">
+            Revoke waiting-room kiosk link?
+          </h3>
+          <p className="text-sm text-slate-600">
+            &ldquo;{revokeKioskTarget.label}&rdquo; will immediately stop loading waiting-room
+            showcase slides.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRevokeKioskTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={revokeKioskMutation.isPending}
+              onClick={() => {
+                revokeKioskMutation.mutate(revokeKioskTarget.id);
+                setRevokeKioskTarget(null);
+              }}
+            >
+              Confirm Revoke
+            </Button>
+          </div>
+        </ModalDialog>
+      )}
     </div>
   );
 }

@@ -132,7 +132,7 @@ export function ReceptionPaymentsPanel({
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
           <CardContent className="py-3">
-            <p className="text-xs text-slate-500">{t('billing.todayCollection')}</p>
+            <p className="text-xs text-slate-600">{t('billing.todayCollection')}</p>
             <p className="mt-1 text-xl font-semibold text-emerald-800">
               {formatINR(summary?.todayTotalPaise ?? 0)}
             </p>
@@ -152,7 +152,7 @@ export function ReceptionPaymentsPanel({
 
         <Card>
           <CardContent className="py-3">
-            <p className="text-xs text-slate-500">{t('billing.totalOutstanding')}</p>
+            <p className="text-xs text-slate-600">{t('billing.totalOutstanding')}</p>
             <p
               className={`mt-1 text-xl font-semibold ${
                 (summary?.totalOutstandingPaise ?? 0) > 0 ? 'text-red-700' : 'text-slate-900'
@@ -160,17 +160,17 @@ export function ReceptionPaymentsPanel({
             >
               {formatINR(summary?.totalOutstandingPaise ?? 0)}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Across all active clinic invoices</p>
+            <p className="mt-1 text-xs text-slate-600">Across all active clinic invoices</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="py-3">
-            <p className="text-xs text-slate-500">{t('billing.pendingReversals')}</p>
+            <p className="text-xs text-slate-600">{t('billing.pendingReversals')}</p>
             <p className="mt-1 text-xl font-semibold text-slate-900">
               {summary?.pendingReversalCount ?? 0}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               {overdueItems.length} overdue installment(s)
             </p>
           </CardContent>
@@ -194,7 +194,7 @@ export function ReceptionPaymentsPanel({
           {overdueQuery.isLoading ? (
             <div className="h-16 animate-pulse rounded bg-slate-100" />
           ) : overdueItems.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('billing.overdueEmpty')}</p>
+            <p className="text-sm text-slate-600">{t('billing.overdueEmpty')}</p>
           ) : (
             <ul className="space-y-2">
               {overdueItems.map((entry) => {
@@ -213,7 +213,7 @@ export function ReceptionPaymentsPanel({
                         >
                           {entry.patientName}
                         </button>
-                        <span className="text-slate-500">{entry.patientUhid}</span>
+                        <span className="text-slate-600">{entry.patientUhid}</span>
                         <Badge variant="red">{entry.daysOverdue}d overdue</Badge>
                       </div>
                       <p className="text-slate-600">
@@ -615,7 +615,7 @@ function PatientBillingWorkspace({
           <h2 className="text-base font-semibold text-slate-900">
             Billing for {selectedPatient.name} ({selectedPatient.uhid})
           </h2>
-          <p className="text-xs text-slate-500">{selectedPatient.mobile}</p>
+          <p className="text-xs text-slate-600">{selectedPatient.mobile}</p>
         </div>
         <Button
           size="sm"
@@ -656,7 +656,7 @@ function PatientBillingWorkspace({
                       id="inv-visit-link"
                       value={selectedVisitId}
                       onChange={(e) => setSelectedVisitId(e.target.value)}
-                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                      className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                     >
                       <option value="">No specific visit</option>
                       {patientVisits.map((v) => (
@@ -677,7 +677,7 @@ function PatientBillingWorkspace({
                       id="inv-plan-link"
                       value={selectedPlanId}
                       onChange={(e) => setSelectedPlanId(e.target.value)}
-                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                      className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                     >
                       <option value="">No linked plan</option>
                       {patientPlans.map((p) => (
@@ -701,7 +701,7 @@ function PatientBillingWorkspace({
                     aria-label={`Price list item ${idx + 1}`}
                     value={line.serviceId}
                     onChange={(e) => handleSelectServiceForRow(setDraftLines, idx, e.target.value)}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-3"
+                    className="min-h-11 sm:h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-3 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                   >
                     <option value="">Custom line item</option>
                     {services.map((svc) => (
@@ -836,7 +836,7 @@ function PatientBillingWorkspace({
         <div className="h-32 animate-pulse rounded-lg border border-slate-200 bg-slate-100" />
       ) : invoices.length === 0 ? (
         <Card>
-          <CardContent className="py-6 text-center text-sm text-slate-500">
+          <CardContent className="py-6 text-center text-sm text-slate-600">
             No invoices created for this patient yet.
           </CardContent>
         </Card>
@@ -1011,7 +1011,7 @@ function PatientBillingWorkspace({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-200 text-slate-500">
+                        <tr className="border-b border-slate-200 text-slate-600">
                           <th className="py-1.5 pr-2">Item</th>
                           <th className="px-2 py-1.5 text-right">Qty</th>
                           <th className="px-2 py-1.5 text-right">Rate</th>
@@ -1150,7 +1150,7 @@ function PatientBillingWorkspace({
                           id={`pay-mode-${inv.id}`}
                           value={payMode}
                           onChange={(e) => setPayMode(e.target.value as PaymentMode)}
-                          className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                          className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                         >
                           {PAYMENT_MODES.map((m) => (
                             <option key={m} value={m}>
@@ -1281,7 +1281,7 @@ function PatientBillingWorkspace({
                               );
                             }
                           }}
-                          className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                          className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                         >
                           <option value="monthly">Monthly</option>
                           <option value="weekly">Weekly</option>
@@ -1312,7 +1312,7 @@ function PatientBillingWorkspace({
                             aria-label="Down payment mode"
                             value={downPaymentMode}
                             onChange={(e) => setDownPaymentMode(e.target.value as PaymentMode)}
-                            className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
+                            className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                           >
                             {PAYMENT_MODES.map((m) => (
                               <option key={m} value={m}>
@@ -1383,7 +1383,7 @@ function PatientBillingWorkspace({
                     <div className="overflow-x-auto">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 text-slate-500">
+                          <tr className="border-b border-slate-200 text-slate-600">
                             <th className="py-1 pr-2">#</th>
                             <th className="px-2 py-1">Due Date</th>
                             <th className="px-2 py-1 text-right">Amount</th>
@@ -1448,7 +1448,7 @@ function PatientBillingWorkspace({
                                   <Badge variant="amber">Reversal Pending</Badge>
                                 )}
                               </div>
-                              <p className="text-slate-500">
+                              <p className="text-slate-600">
                                 {formatDateTimeIST(pay.paidAt)} · {pay.receivedBy.name}
                                 {pay.reference ? ` · Ref: ${pay.reference}` : ''}
                                 {pay.note ? ` · ${pay.note}` : ''}
@@ -1477,7 +1477,7 @@ function PatientBillingWorkspace({
                                   <Button
                                     size="sm"
                                     variant="ghost"
-                                    className="h-7 px-2 text-xs text-red-700"
+                                    className="px-2 text-xs text-red-700"
                                     onClick={() => {
                                       setReversingPaymentId(
                                         reversingPaymentId === pay.id ? null : pay.id,

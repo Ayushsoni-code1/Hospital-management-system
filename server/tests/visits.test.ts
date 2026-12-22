@@ -529,7 +529,9 @@ describe('Phase 4: Visits, Daily Tokens, State Machine, Rollover & Socket.IO (R4
       transports: ['websocket'],
       autoConnect: true,
     });
-    cleanups.push(() => unauthSocket.disconnect());
+    cleanups.push(() => {
+      unauthSocket.disconnect();
+    });
     await expect(
       new Promise<void>((resolve, reject) => {
         unauthSocket.once('connect', () => reject(new Error('Should not connect')));
@@ -551,9 +553,15 @@ describe('Phase 4: Visits, Daily Tokens, State Machine, Rollover & Socket.IO (R4
       extraHeaders: { Cookie: docBAuth.cookieHeader },
     });
     cleanups.push(
-      () => recSocket.disconnect(),
-      () => docASocket.disconnect(),
-      () => docBSocket.disconnect(),
+      () => {
+        recSocket.disconnect();
+      },
+      () => {
+        docASocket.disconnect();
+      },
+      () => {
+        docBSocket.disconnect();
+      },
     );
 
     const [recSnap, docASnap, docBSnap] = await Promise.all([

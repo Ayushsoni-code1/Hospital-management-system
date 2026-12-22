@@ -273,7 +273,7 @@ export function NextAppointmentsPanel({
                 aria-label="Filter appointments by doctor"
                 value={doctorFilter}
                 onChange={(e) => setDoctorFilter(e.target.value)}
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                className="min-h-11 sm:h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="all">{t('appointments.allDoctors')}</option>
                 {doctors.map((doc) => (
@@ -322,7 +322,7 @@ export function NextAppointmentsPanel({
               <div className="flex items-center justify-between rounded border border-teal-300 bg-white px-2.5 py-1.5">
                 <div>
                   <span className="font-semibold text-slate-900">{pickedPatient.name}</span>{' '}
-                  <span className="text-slate-500">({pickedPatient.uhid})</span>
+                  <span className="text-slate-600">({pickedPatient.uhid})</span>
                 </div>
                 <button
                   type="button"
@@ -356,7 +356,7 @@ export function NextAppointmentsPanel({
                           className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100"
                         >
                           <span className="font-medium text-slate-900">{item.name}</span>
-                          <span className="text-slate-500">
+                          <span className="text-slate-600">
                             {item.uhid} · {item.mobile}
                           </span>
                         </button>
@@ -391,7 +391,7 @@ export function NextAppointmentsPanel({
                     id="panel-appt-doctor"
                     value={effectiveFormDoctorId}
                     onChange={(e) => setFormDoctorId(e.target.value)}
-                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                    className="min-h-11 sm:h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                   >
                     {doctors.length === 0 ? (
                       <option value="">{t('visits.noDoctorsAvailable')}</option>
@@ -414,7 +414,7 @@ export function NextAppointmentsPanel({
                   id="panel-appt-type"
                   value={visitType}
                   onChange={(e) => setVisitType(e.target.value as VisitType)}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                  className="min-h-11 sm:h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="follow-up">{t('patients.profile.checkInFollowUp')}</option>
                   <option value="new">{t('patients.profile.checkInNewComplaint')}</option>
@@ -489,7 +489,7 @@ export function NextAppointmentsPanel({
             {appointmentsQuery.error.message}
           </Alert>
         ) : appointments.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">{t('appointments.emptyActive')}</p>
+          <p className="py-6 text-center text-sm text-slate-600">{t('appointments.emptyActive')}</p>
         ) : (
           <ul className="space-y-2">
             {appointments.map((appt) => (

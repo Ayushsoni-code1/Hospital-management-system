@@ -423,7 +423,9 @@ describe('Phase 5: Clinical Notes, Treatment Plans, Visit Vitals & Strict Privac
       transports: ['websocket'],
       extraHeaders: { Cookie: cookieHeader },
     });
-    cleanups.push(() => docSocket.disconnect());
+    cleanups.push(() => {
+      docSocket.disconnect();
+    });
     await waitForEvent(docSocket, 'queue:snapshot');
 
     // Out-of-bounds vitals rejected (400)

@@ -505,7 +505,11 @@ async function fetchBatchSummaryStats(patientIds: Types.ObjectId[]): Promise<
     new Set(visits.map((v) => (v.doctorId ? String(v.doctorId) : '')).filter(Boolean)),
   );
   const doctors =
-    doctorIds.length > 0 ? await User.find({ _id: { $in: doctorIds } }).select('name') : [];
+    doctorIds.length > 0
+      ? await User.find({ _id: { $in: doctorIds } })
+          .setOptions({ includeDeleted: true })
+          .select('name')
+      : [];
   const doctorNameMap = new Map(doctors.map((d) => [d.id, d.name]));
 
   const creditedInvoiceIds = new Set<string>(
@@ -751,7 +755,9 @@ export async function getPatientSummary(patientId: Types.ObjectId): Promise<Pati
   );
   const doctors =
     doctorIds.length > 0
-      ? await User.find({ _id: { $in: doctorIds } }).select('name doctorProfile')
+      ? await User.find({ _id: { $in: doctorIds } })
+          .setOptions({ includeDeleted: true })
+          .select('name doctorProfile')
       : [];
   const doctorMap = new Map(doctors.map((d) => [d.id, d]));
 

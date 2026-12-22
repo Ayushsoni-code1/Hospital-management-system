@@ -82,12 +82,16 @@ export function useVisitQueueSocket(enabled: boolean): SocketConnectionState {
       withCredentials: true,
       transports: ['websocket', 'polling'],
       autoConnect: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 2000,
     });
 
     let cancelled = false;
     let lastAuthRefreshAt = 0;
+    let consecutiveConnectErrors = 0;
 
     socket.on('connect', () => {
+      consecutiveConnectErrors = 0;
       setConnectionState('connected');
       if (hasConnectedRef.current) {
         socket.emit('queue:resync');
@@ -112,6 +116,12 @@ export function useVisitQueueSocket(enabled: boolean): SocketConnectionState {
             }
           });
         }
+        return;
+      }
+      consecutiveConnectErrors += 1;
+      if (!hasConnectedRef.current && consecutiveConnectErrors >= 2) {
+        // Serverless / static deployments do not mount Socket.IO; stop retrying and use 15s polling.
+        socket.disconnect();
       }
     });
 
@@ -181,6 +191,7 @@ export function useVisitQueue(doctorFilter: string, enabled = true) {
       return apiFetch<VisitQueueResponse>(qs ? `/api/visits?${qs}` : '/api/visits');
     },
     enabled,
+    refetchInterval: enabled && connectionState !== 'connected' ? 15_000 : false,
   });
 
   return {

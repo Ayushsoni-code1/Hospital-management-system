@@ -596,7 +596,7 @@ export function PatientRegistrationForm({
               <select
                 id="reg-gender"
                 {...register('gender')}
-                className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
+                className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="male">{t('patients.gender.male')}</option>
                 <option value="female">{t('patients.gender.female')}</option>
@@ -665,7 +665,7 @@ export function PatientRegistrationForm({
               <select
                 id="reg-id-type"
                 {...register('idProofType')}
-                className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
+                className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="">—</option>
                 <option value="aadhaar">{t('patients.idProofTypes.aadhaar')}</option>
@@ -690,7 +690,7 @@ export function PatientRegistrationForm({
                 {...register('idProofLast4')}
                 placeholder="4321"
               />
-              <p className="text-xs text-slate-500">{t('patients.form.idProofHelp')}</p>
+              <p className="text-xs text-slate-600">{t('patients.form.idProofHelp')}</p>
               {errors.idProofLast4 && (
                 <p className="text-xs text-red-700">{errors.idProofLast4.message}</p>
               )}
@@ -722,7 +722,7 @@ export function PatientRegistrationForm({
                 <select
                   id="reg-blood"
                   {...register('bloodGroup')}
-                  className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="">—</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown'].map((bg) => (
@@ -824,7 +824,7 @@ export function PatientRegistrationForm({
                         ),
                       )
                     }
-                    className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                   >
                     <option value="other_doctor">{t('patients.prescribedBy.other_doctor')}</option>
                     <option value="this_clinic">{t('patients.prescribedBy.this_clinic')}</option>
@@ -868,7 +868,7 @@ export function PatientRegistrationForm({
                 id="reg-checkin-doctor"
                 value={effectiveDoctorId}
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+                className="min-h-11 sm:h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 {doctors.length === 0 ? (
                   <option value="">{t('visits.noDoctorsAvailable')}</option>

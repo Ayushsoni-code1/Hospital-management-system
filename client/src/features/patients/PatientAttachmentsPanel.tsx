@@ -143,7 +143,7 @@ export function PatientAttachmentsPanel({
                 id="att-kind"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as AttachmentKind)}
-                className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                className="flex min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="report">{t('patients.attachments.kinds.report')}</option>
                 <option value="xray">{t('patients.attachments.kinds.xray')}</option>
@@ -188,7 +188,7 @@ export function PatientAttachmentsPanel({
       <Card>
         <CardContent className="pt-5">
           {attachments.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('patients.attachments.empty')}</p>
+            <p className="text-sm text-slate-600">{t('patients.attachments.empty')}</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {attachments.map((att) => {
@@ -207,7 +207,7 @@ export function PatientAttachmentsPanel({
                           loading="lazy"
                         />
                       ) : (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-500">
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-600">
                           <FileText className="h-7 w-7" />
                         </div>
                       )}
@@ -216,12 +216,12 @@ export function PatientAttachmentsPanel({
                           <Badge variant="teal">
                             {t(`patients.attachments.kinds.${att.kind}`)}
                           </Badge>
-                          <span className="text-xs text-slate-500">{formatBytes(att.size)}</span>
+                          <span className="text-xs text-slate-600">{formatBytes(att.size)}</span>
                         </div>
                         <p className="truncate text-sm font-medium text-slate-900">
                           {att.title || att.originalName || att.kind}
                         </p>
-                        <p className="text-xs text-slate-500">{formatDateTimeIST(att.createdAt)}</p>
+                        <p className="text-xs text-slate-600">{formatDateTimeIST(att.createdAt)}</p>
                       </div>
                     </div>
 

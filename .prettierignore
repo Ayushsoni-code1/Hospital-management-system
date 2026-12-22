@@ -6,3 +6,4 @@ uploads
 package-lock.json
 playwright-report
 test-results
+.impeccable/

@@ -18,6 +18,7 @@ import {
 } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { apiFetch } from '../../lib/api';
 import { formatDateTimeIST } from '../../lib/format';
 import type { AuthUser, Role } from '../../types/auth';
@@ -56,6 +57,7 @@ export function UsersPage() {
 
   const [editingUser, setEditingUser] = useState<EditUserState | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<AuthUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AuthUser | null>(null);
 
   const usersQuery = useQuery({
@@ -259,7 +261,7 @@ export function UsersPage() {
           )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-600">
                 <tr>
                   <th className="py-2 pr-4">{t('admin.fullName')}</th>
                   <th className="py-2 pr-4">{t('admin.email')}</th>
@@ -323,9 +325,13 @@ export function UsersPage() {
                             <Button
                               size="sm"
                               variant={u.isActive ? 'destructive' : 'secondary'}
-                              onClick={() =>
-                                updateUserMutation.mutate({ id: u.id, isActive: !u.isActive })
-                              }
+                              onClick={() => {
+                                if (u.isActive) {
+                                  setDeactivateTarget(u);
+                                } else {
+                                  updateUserMutation.mutate({ id: u.id, isActive: true });
+                                }
+                              }}
                             >
                               {u.isActive ? t('admin.deactivate') : t('admin.activate')}
                             </Button>
@@ -352,173 +358,196 @@ export function UsersPage() {
 
       {/* Edit User Modal */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-user-title"
-            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
-          >
-            <h3 id="edit-user-title" className="text-base font-semibold text-slate-900">
-              Edit Staff Account
-            </h3>
-            {editError && (
-              <Alert variant="error" role="alert">
-                {editError}
-              </Alert>
+        <ModalDialog
+          onClose={() => setEditingUser(null)}
+          labelledBy="edit-user-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="edit-user-title" className="text-base font-semibold text-slate-900">
+            Edit Staff Account
+          </h3>
+          {editError && (
+            <Alert variant="error" role="alert">
+              {editError}
+            </Alert>
+          )}
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="edit-u-name">{t('admin.fullName')}</Label>
+              <Input
+                id="edit-u-name"
+                value={editingUser.name}
+                onChange={(e) =>
+                  setEditingUser((prev) => (prev ? { ...prev, name: e.target.value } : null))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="edit-u-mobile">{t('admin.mobile')}</Label>
+              <Input
+                id="edit-u-mobile"
+                value={editingUser.mobile}
+                onChange={(e) =>
+                  setEditingUser((prev) => (prev ? { ...prev, mobile: e.target.value } : null))
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t('admin.rolesLabel')}</Label>
+              <div className="flex flex-wrap gap-3">
+                {ROLE_OPTIONS.map((role) => (
+                  <label key={role} className="flex items-center gap-2 text-sm text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={editingUser.roles.includes(role)}
+                      onChange={() =>
+                        setEditingUser((prev) => {
+                          if (!prev) return null;
+                          const next = prev.roles.includes(role)
+                            ? prev.roles.filter((r) => r !== role)
+                            : [...prev.roles, role];
+                          return { ...prev, roles: next };
+                        })
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                    />
+                    <span>{t(`roles.${role}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {editingUser.roles.includes('doctor') && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="edit-u-spec">{t('admin.speciality')}</Label>
+                  <Input
+                    id="edit-u-spec"
+                    value={editingUser.speciality}
+                    onChange={(e) =>
+                      setEditingUser((prev) =>
+                        prev ? { ...prev, speciality: e.target.value } : null,
+                      )
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-u-reg">{t('admin.doctorRegNo')}</Label>
+                  <Input
+                    id="edit-u-reg"
+                    value={editingUser.registrationNo}
+                    onChange={(e) =>
+                      setEditingUser((prev) =>
+                        prev ? { ...prev, registrationNo: e.target.value } : null,
+                      )
+                    }
+                  />
+                </div>
+              </div>
             )}
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label htmlFor="edit-u-name">{t('admin.fullName')}</Label>
-                <Input
-                  id="edit-u-name"
-                  value={editingUser.name}
-                  onChange={(e) =>
-                    setEditingUser((prev) => (prev ? { ...prev, name: e.target.value } : null))
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-u-mobile">{t('admin.mobile')}</Label>
-                <Input
-                  id="edit-u-mobile"
-                  value={editingUser.mobile}
-                  onChange={(e) =>
-                    setEditingUser((prev) => (prev ? { ...prev, mobile: e.target.value } : null))
-                  }
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t('admin.rolesLabel')}</Label>
-                <div className="flex flex-wrap gap-3">
-                  {ROLE_OPTIONS.map((role) => (
-                    <label key={role} className="flex items-center gap-2 text-sm text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={editingUser.roles.includes(role)}
-                        onChange={() =>
-                          setEditingUser((prev) => {
-                            if (!prev) return null;
-                            const next = prev.roles.includes(role)
-                              ? prev.roles.filter((r) => r !== role)
-                              : [...prev.roles, role];
-                            return { ...prev, roles: next };
-                          })
-                        }
-                        className="h-4 w-4 rounded border-slate-300 text-teal-700"
-                      />
-                      <span>{t(`roles.${role}`)}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              {editingUser.roles.includes('doctor') && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-u-spec">{t('admin.speciality')}</Label>
-                    <Input
-                      id="edit-u-spec"
-                      value={editingUser.speciality}
-                      onChange={(e) =>
-                        setEditingUser((prev) =>
-                          prev ? { ...prev, speciality: e.target.value } : null,
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-u-reg">{t('admin.doctorRegNo')}</Label>
-                    <Input
-                      id="edit-u-reg"
-                      value={editingUser.registrationNo}
-                      onChange={(e) =>
-                        setEditingUser((prev) =>
-                          prev ? { ...prev, registrationNo: e.target.value } : null,
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setEditingUser(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={
-                  editingUser.roles.length === 0 ||
-                  editingUser.name.trim().length < 2 ||
-                  updateUserMutation.isPending
-                }
-                onClick={() =>
-                  updateUserMutation.mutate({
-                    id: editingUser.id,
-                    name: editingUser.name.trim(),
-                    mobile: editingUser.mobile.trim(),
-                    roles: editingUser.roles,
-                    ...(editingUser.roles.includes('doctor')
-                      ? {
-                          doctorProfile: {
-                            speciality: editingUser.speciality.trim(),
-                            registrationNo: editingUser.registrationNo.trim(),
-                          },
-                        }
-                      : {}),
-                  })
-                }
-              >
-                Save Changes
-              </Button>
-            </div>
           </div>
-        </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditingUser(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={
+                editingUser.roles.length === 0 ||
+                editingUser.name.trim().length < 2 ||
+                updateUserMutation.isPending
+              }
+              onClick={() =>
+                updateUserMutation.mutate({
+                  id: editingUser.id,
+                  name: editingUser.name.trim(),
+                  mobile: editingUser.mobile.trim(),
+                  roles: editingUser.roles,
+                  ...(editingUser.roles.includes('doctor')
+                    ? {
+                        doctorProfile: {
+                          speciality: editingUser.speciality.trim(),
+                          registrationNo: editingUser.registrationNo.trim(),
+                        },
+                      }
+                    : {}),
+                })
+              }
+            >
+              Save Changes
+            </Button>
+          </div>
+        </ModalDialog>
+      )}
+
+      {/* Deactivate User Confirmation Modal */}
+      {deactivateTarget && (
+        <ModalDialog
+          onClose={() => setDeactivateTarget(null)}
+          labelledBy="deactivate-user-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="deactivate-user-title" className="text-base font-semibold text-slate-900">
+            Deactivate staff account?
+          </h3>
+          <p className="text-sm text-slate-600">
+            {deactivateTarget.name} ({deactivateTarget.email}) will immediately lose access to the
+            clinic workspace until reactivated.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeactivateTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={updateUserMutation.isPending}
+              onClick={() => {
+                updateUserMutation.mutate({ id: deactivateTarget.id, isActive: false });
+                setDeactivateTarget(null);
+              }}
+            >
+              Confirm Deactivate
+            </Button>
+          </div>
+        </ModalDialog>
       )}
 
       {/* Soft Delete User Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-user-title"
-            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
-          >
-            <h3 id="delete-user-title" className="text-base font-semibold text-slate-900">
-              Soft-delete staff account?
-            </h3>
-            <p className="text-sm text-slate-600">
-              {deleteTarget.name} ({deleteTarget.email}) will be deactivated and soft-deleted. Audit
-              history is preserved.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setDeleteTarget(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={deleteUserMutation.isPending}
-                onClick={() => deleteUserMutation.mutate(deleteTarget.id)}
-              >
-                Confirm Delete
-              </Button>
-            </div>
+        <ModalDialog
+          onClose={() => setDeleteTarget(null)}
+          labelledBy="delete-user-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="delete-user-title" className="text-base font-semibold text-slate-900">
+            Soft-delete staff account?
+          </h3>
+          <p className="text-sm text-slate-600">
+            {deleteTarget.name} ({deleteTarget.email}) will be deactivated and soft-deleted. Audit
+            history is preserved.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={deleteUserMutation.isPending}
+              onClick={() => deleteUserMutation.mutate(deleteTarget.id)}
+            >
+              Confirm Delete
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

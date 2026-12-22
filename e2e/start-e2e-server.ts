@@ -14,6 +14,7 @@ process.env.USE_MEMORY_DB = 'true';
 process.env.COOKIE_SECURE = 'false';
 process.env.STORAGE_PROVIDER = 'local';
 process.env.STORAGE_LOCAL_DIR = E2E_UPLOADS;
+process.env.PDF_ENGINE = process.env.PDF_ENGINE ?? 'pdfkit';
 process.env.JWT_ACCESS_SECRET =
   process.env.JWT_ACCESS_SECRET ?? 'e2e-access-secret-key-minimum-32-chars';
 process.env.JWT_REFRESH_SECRET =

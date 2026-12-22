@@ -198,7 +198,7 @@ export function ReportsPage() {
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500 uppercase">
+                  <thead className="border-b border-slate-200 text-slate-600 uppercase">
                     <tr>
                       <th className="py-2 pr-3">Date</th>
                       <th className="px-2 py-2 text-right">Cash</th>
@@ -280,11 +280,11 @@ export function ReportsPage() {
               </div>
 
               {dues.patientsWithDues.length === 0 ? (
-                <p className="text-sm text-slate-500">No outstanding patient balances.</p>
+                <p className="text-sm text-slate-600">No outstanding patient balances.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500 uppercase">
+                    <thead className="border-b border-slate-200 text-slate-600 uppercase">
                       <tr>
                         <th className="py-2 pr-3">Patient</th>
                         <th className="px-2 py-2">Mobile</th>
@@ -298,7 +298,7 @@ export function ReportsPage() {
                       {dues.patientsWithDues.map((p) => (
                         <tr key={p.patientId}>
                           <td className="py-2 pr-3 font-medium text-slate-900">
-                            {p.name} <span className="text-slate-500">({p.uhid})</span>
+                            {p.name} <span className="text-slate-600">({p.uhid})</span>
                           </td>
                           <td className="px-2 py-2 text-slate-600">{p.mobile}</td>
                           <td className="px-2 py-2 text-right">{p.invoiceCount}</td>
@@ -417,7 +417,7 @@ export function ReportsPage() {
               {counts.byDoctor.length > 0 && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500 uppercase">
+                    <thead className="border-b border-slate-200 text-slate-600 uppercase">
                       <tr>
                         <th className="py-2 pr-3">Doctor</th>
                         <th className="px-2 py-2 text-right">Total Visits</th>

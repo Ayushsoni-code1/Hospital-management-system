@@ -52,7 +52,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const clearSensitiveLocalDrafts = () => {
+    try {
+      window.localStorage.removeItem('clinic_patient_reg_draft_v1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const logout = useCallback(async () => {
+    clearSensitiveLocalDrafts();
     try {
       const res = await apiFetch<{ ok: boolean; csrfToken?: string }>('/api/auth/logout', {
         method: 'POST',

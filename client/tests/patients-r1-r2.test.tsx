@@ -68,7 +68,8 @@ describe('Phase 3 Client: Reception Patient Registration, Search & Profile (R1, 
 
   it('validates registration, restores autosaved draft, and handles duplicate override (R1)', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) {
@@ -295,7 +296,8 @@ describe('Phase 3 Client: Reception Patient Registration, Search & Profile (R1, 
     }> = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) {
@@ -485,7 +487,8 @@ describe('Phase 3 Client: Reception Patient Registration, Search & Profile (R1, 
     };
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) {

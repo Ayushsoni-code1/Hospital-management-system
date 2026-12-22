@@ -104,13 +104,10 @@ settingsRouter.patch(
     const updates = req.body as z.infer<typeof updateSettingsSchema>;
     const { settings } = await ensureDefaultClinicSettings();
 
-    const changedFields: string[] = [];
-    for (const [key, value] of Object.entries(updates)) {
-      if (value !== undefined) {
-        (settings as unknown as Record<string, unknown>)[key] = value;
-        changedFields.push(key);
-      }
-    }
+    const changedFields = Object.entries(updates)
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+    settings.set(updates);
 
     await settings.save();
 

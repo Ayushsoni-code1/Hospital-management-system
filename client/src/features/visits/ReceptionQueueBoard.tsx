@@ -261,7 +261,7 @@ export function ReceptionQueueBoard({
             </div>
 
             {visit.chiefComplaint && (
-              <p className="truncate text-xs text-slate-500">{visit.chiefComplaint}</p>
+              <p className="truncate text-xs text-slate-600">{visit.chiefComplaint}</p>
             )}
             {visit.status === 'On Hold' && visit.holdReason && (
               <p className="text-xs font-medium text-red-800">
@@ -276,7 +276,7 @@ export function ReceptionQueueBoard({
               type="button"
               onClick={() => setExpandedHistoryId(isHistoryOpen ? null : visit.id)}
               aria-label={`Tag history for ${visit.patient.name}`}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-800"
             >
               <History className="h-3 w-3" />
               <span>{t('visits.historyToggle')}</span>
@@ -292,7 +292,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="primary"
-                  className="h-7 px-2.5 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Arrived' })
@@ -304,7 +304,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'No-show' })
@@ -315,7 +315,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
+                  className="min-h-9 px-2.5 text-xs text-red-700 hover:bg-red-50"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Cancelled' })
@@ -331,7 +331,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="primary"
-                  className="h-7 px-2.5 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Waiting' })
@@ -342,7 +342,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() => {
                     setHoldingVisitId(isHoldingThis ? null : visit.id);
@@ -355,7 +355,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
+                  className="min-h-9 px-2.5 text-xs text-red-700 hover:bg-red-50"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Cancelled' })
@@ -371,7 +371,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() => {
                     setHoldingVisitId(isHoldingThis ? null : visit.id);
@@ -384,7 +384,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
+                  className="min-h-9 px-2.5 text-xs text-red-700 hover:bg-red-50"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Cancelled' })
@@ -400,7 +400,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="primary"
-                  className="h-7 px-2.5 text-xs"
+                  className="min-h-9 px-2.5 text-xs"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Waiting' })
@@ -412,7 +412,7 @@ export function ReceptionQueueBoard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
+                  className="min-h-9 px-2.5 text-xs text-red-700 hover:bg-red-50"
                   disabled={transitionMutation.isPending}
                   onClick={() =>
                     transitionMutation.mutate({ visitId: visit.id, status: 'Cancelled' })
@@ -554,7 +554,7 @@ export function ReceptionQueueBoard({
             aria-label={t('visits.filterDoctor')}
             value={doctorFilter}
             onChange={(e) => setDoctorFilter(e.target.value)}
-            className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+            className="min-h-11 sm:h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
           >
             <option value="all">{t('visits.allDoctors')}</option>
             {doctors.map((doc) => (
@@ -585,7 +585,7 @@ export function ReceptionQueueBoard({
               <div className="flex items-center justify-between rounded border border-teal-300 bg-white px-2.5 py-1.5">
                 <div>
                   <span className="font-semibold text-slate-900">{expectPickedPatient.name}</span>{' '}
-                  <span className="text-slate-500">({expectPickedPatient.uhid})</span>
+                  <span className="text-slate-600">({expectPickedPatient.uhid})</span>
                 </div>
                 <button
                   type="button"
@@ -619,7 +619,7 @@ export function ReceptionQueueBoard({
                           className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100"
                         >
                           <span className="font-medium text-slate-900">{item.name}</span>
-                          <span className="text-slate-500">{item.uhid}</span>
+                          <span className="text-slate-600">{item.uhid}</span>
                         </button>
                       </li>
                     ))}
@@ -633,7 +633,7 @@ export function ReceptionQueueBoard({
                 aria-label={t('visits.selectDoctor')}
                 value={effectiveExpectDoctorId}
                 onChange={(e) => setExpectDoctorId(e.target.value)}
-                className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
+                className="min-h-11 sm:h-8 rounded border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 {doctors.length === 0 ? (
                   <option value="">{t('visits.noDoctorsAvailable')}</option>
@@ -650,7 +650,7 @@ export function ReceptionQueueBoard({
                 aria-label={t('visits.visitType')}
                 value={expectType}
                 onChange={(e) => setExpectType(e.target.value as VisitType)}
-                className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
+                className="min-h-11 sm:h-8 rounded border border-slate-300 bg-white px-2 text-xs focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
               >
                 <option value="follow-up">{t('patients.profile.checkInFollowUp')}</option>
                 <option value="new">{t('patients.profile.checkInNewComplaint')}</option>
@@ -698,17 +698,15 @@ export function ReceptionQueueBoard({
                 >
                   <div className="min-w-0">
                     <span className="font-medium text-slate-900">{fv.patient.name}</span>{' '}
-                    <span className="text-slate-500">
+                    <span className="text-slate-600">
                       ({formatDateIST(fv.date)} · {fv.status})
                     </span>
                   </div>
-                  {(fv.status === 'Arrived' ||
-                    fv.status === 'Waiting' ||
-                    fv.status === 'On Hold') && (
+                  {fv.status === 'Arrived' || fv.status === 'Waiting' || fv.status === 'On Hold' ? (
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-6 px-2 text-[11px] text-red-700"
+                      className="min-h-11 sm:min-h-9 px-2.5 text-xs text-red-700 hover:bg-red-50"
                       onClick={() =>
                         transitionMutation.mutate({
                           visitId: fv.id,
@@ -719,6 +717,10 @@ export function ReceptionQueueBoard({
                     >
                       {t('visits.actions.cancel')}
                     </Button>
+                  ) : (
+                    <span className="text-[11px] font-medium text-amber-900">
+                      Review in Doctor Console
+                    </span>
                   )}
                 </li>
               ))}
@@ -740,11 +742,11 @@ export function ReceptionQueueBoard({
             {queueQuery.error.message}
           </Alert>
         ) : activeVisits.length === 0 && finishedVisits.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">{t('visits.emptyQueue')}</p>
+          <p className="py-4 text-center text-xs text-slate-600">{t('visits.emptyQueue')}</p>
         ) : (
           <div className="space-y-2">
             {activeVisits.length === 0 ? (
-              <p className="py-2 text-center text-xs text-slate-500">
+              <p className="py-2 text-center text-xs text-slate-600">
                 {t('visits.noActiveVisits')}
               </p>
             ) : (

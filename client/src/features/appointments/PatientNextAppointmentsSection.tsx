@@ -196,7 +196,7 @@ export function PatientNextAppointmentsSection({
                     id={`pat-appt-doc-${patientId}`}
                     value={effectiveDoctorId}
                     onChange={(e) => setDoctorId(e.target.value)}
-                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                    className="min-h-11 sm:h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                   >
                     {doctors.length === 0 ? (
                       <option value="">{t('visits.noDoctorsAvailable')}</option>
@@ -219,7 +219,7 @@ export function PatientNextAppointmentsSection({
                   id={`pat-appt-type-${patientId}`}
                   value={visitType}
                   onChange={(e) => setVisitType(e.target.value as VisitType)}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                  className="min-h-11 sm:h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="follow-up">{t('patients.profile.checkInFollowUp')}</option>
                   <option value="new">{t('patients.profile.checkInNewComplaint')}</option>
@@ -289,7 +289,7 @@ export function PatientNextAppointmentsSection({
             {appointmentsQuery.error.message}
           </Alert>
         ) : activeAppointments.length === 0 && closedAppointments.length === 0 ? (
-          <p className="text-slate-500">{t('appointments.emptyPatient')}</p>
+          <p className="text-slate-600">{t('appointments.emptyPatient')}</p>
         ) : (
           <div className="space-y-2">
             {activeAppointments.length > 0 && (
@@ -301,7 +301,7 @@ export function PatientNextAppointmentsSection({
             )}
             {closedAppointments.length > 0 && (
               <div className="space-y-1.5 border-t border-slate-100 pt-2">
-                <p className="text-[11px] font-medium text-slate-500">
+                <p className="text-[11px] font-medium text-slate-600">
                   {t('appointments.buckets.closed')}
                 </p>
                 <ul className="space-y-1.5">

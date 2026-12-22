@@ -144,7 +144,7 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-xs text-slate-500">{t('login.noPublicSignup')}</p>
+          <p className="mt-4 text-center text-xs text-slate-600">{t('login.noPublicSignup')}</p>
         </CardContent>
       </Card>
     </div>

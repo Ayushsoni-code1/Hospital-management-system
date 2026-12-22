@@ -20,11 +20,14 @@ const ENTITY_OPTIONS = [
   '',
   'Patient',
   'Visit',
+  'Appointment',
   'ClinicalNote',
   'Invoice',
   'Payment',
   'InstallmentPlan',
   'Service',
+  'Medicine',
+  'MedicineDispense',
   'ShowcaseCase',
   'ClinicSettings',
   'User',
@@ -77,7 +80,7 @@ export function AuditLogsPage() {
                     setEntityFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900"
+                  className="min-h-11 sm:min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="">All entities</option>
                   {ENTITY_OPTIONS.filter(Boolean).map((ent) => (
@@ -132,7 +135,7 @@ export function AuditLogsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-600">
                   <tr>
                     <th className="py-2 pr-4">{t('admin.auditColumns.when')}</th>
                     <th className="py-2 pr-4">{t('admin.auditColumns.actor')}</th>
@@ -155,10 +158,10 @@ export function AuditLogsPage() {
                         {entry.action}
                       </td>
                       <td className="py-2.5 pr-4 text-slate-700">{entry.entity}</td>
-                      <td className="max-w-xs truncate py-2.5 pr-4 font-mono text-xs text-slate-500">
+                      <td className="max-w-xs truncate py-2.5 pr-4 font-mono text-xs text-slate-600">
                         {entry.diff ? JSON.stringify(entry.diff) : '—'}
                       </td>
-                      <td className="py-2.5 font-mono text-xs text-slate-500">{entry.ip}</td>
+                      <td className="py-2.5 font-mono text-xs text-slate-600">{entry.ip}</td>
                     </tr>
                   ))}
                 </tbody>

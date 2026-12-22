@@ -221,7 +221,8 @@ describe('Client: Next Appointments & Follow-Up List', () => {
     const patchBodies: Array<Record<string, unknown>> = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -502,7 +503,8 @@ describe('Client: Next Appointments & Follow-Up List', () => {
     const createdRequests: Array<Record<string, unknown>> = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -703,7 +705,8 @@ describe('Client: Next Appointments & Follow-Up List', () => {
     const queriedUrls: string[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
       if (url.startsWith('/api/appointments')) queriedUrls.push(`${method} ${url}`);
 
@@ -1003,7 +1006,8 @@ describe('Client: Next Appointments & Follow-Up List', () => {
     const notePatchCalls: unknown[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
       if (url === '/api/users/doctors') return jsonResponse(DOCTORS_PAYLOAD);

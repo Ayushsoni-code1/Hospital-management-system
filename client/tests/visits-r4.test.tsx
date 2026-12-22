@@ -178,7 +178,8 @@ describe('Phase 4 Client: Visits, Live Queue, Optimistic Rollback & Socket.IO Sy
     const queueVisits: VisitRecord[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -369,7 +370,8 @@ describe('Phase 4 Client: Visits, Live Queue, Optimistic Rollback & Socket.IO Sy
     let currentVisit: VisitRecord | null = null;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -565,7 +567,8 @@ describe('Phase 4 Client: Visits, Live Queue, Optimistic Rollback & Socket.IO Sy
     };
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
       if (url.startsWith('/api/visits')) {
         return jsonResponse({ date: '2026-12-07', visits: [initialVisit], flaggedVisits: [] });
@@ -607,7 +610,8 @@ describe('Phase 4 Client: Visits, Live Queue, Optimistic Rollback & Socket.IO Sy
     let refreshCalled = false;
     let visitsFetchCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
       if (url === '/api/auth/refresh' && method === 'POST') {
         refreshCalled = true;
@@ -699,7 +703,8 @@ describe('Phase 4 Client: Visits, Live Queue, Optimistic Rollback & Socket.IO Sy
     let activeFlagged: VisitRecord[] = [flaggedVisit];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
       if (url === '/api/users/doctors') return jsonResponse(DOCTORS_PAYLOAD);

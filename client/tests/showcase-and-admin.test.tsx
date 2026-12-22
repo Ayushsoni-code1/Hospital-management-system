@@ -140,7 +140,8 @@ describe('Phase 8 Client: Showcase, Kiosk Display, Public Gate, Reports & Admin 
     };
 
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = (init?.method ?? 'GET').toUpperCase();
 
       if (url === '/api/settings') return jsonResponse(BASE_SETTINGS);
@@ -260,7 +261,8 @@ describe('Phase 8 Client: Showcase, Kiosk Display, Public Gate, Reports & Admin 
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       if (url.startsWith('/api/showcase/kiosk')) {
         return jsonResponse({
           cases,
@@ -299,7 +301,8 @@ describe('Phase 8 Client: Showcase, Kiosk Display, Public Gate, Reports & Admin 
 
   it('gates public /showcase by ClinicSettings.showcasePublic', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       if (url.startsWith('/api/showcase/public')) {
         return jsonResponse({
           cases: [
@@ -326,7 +329,9 @@ describe('Phase 8 Client: Showcase, Kiosk Display, Public Gate, Reports & Admin 
 
     const offView = renderRoute(null, '/showcase', false);
     expect(
-      screen.getByText('The public case showcase is currently turned off in Clinic Settings.'),
+      await screen.findByText(
+        'The public case showcase is currently turned off in Clinic Settings.',
+      ),
     ).toBeInTheDocument();
     offView.unmount();
 
@@ -347,7 +352,8 @@ describe('Phase 8 Client: Showcase, Kiosk Display, Public Gate, Reports & Admin 
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = (init?.method ?? 'GET').toUpperCase();
 
       if (url === '/api/settings') return jsonResponse(BASE_SETTINGS);

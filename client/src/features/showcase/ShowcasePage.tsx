@@ -25,6 +25,7 @@ import {
 } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { apiFetch } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDateIST } from '../../lib/format';
@@ -502,7 +503,7 @@ export function ShowcasePage() {
                             gender: e.target.value as CaseFormState['gender'],
                           }))
                         }
-                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                        className="min-h-11 sm:h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                       >
                         <option value="">Omit gender</option>
                         <option value="female">Female</option>
@@ -684,7 +685,7 @@ export function ShowcasePage() {
                               id="sc-img-kind"
                               value={imgKind}
                               onChange={(e) => setImgKind(e.target.value as ShowcaseImageKind)}
-                              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                              className="min-h-11 sm:h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                             >
                               <option value="before">Before</option>
                               <option value="after">After</option>
@@ -782,7 +783,7 @@ export function ShowcasePage() {
                               />
                               <div className="p-2 text-xs">
                                 <p className="font-medium text-slate-800">{img.alt}</p>
-                                {img.caption && <p className="text-slate-500">{img.caption}</p>}
+                                {img.caption && <p className="text-slate-600">{img.caption}</p>}
                               </div>
                             </div>
                           ))}
@@ -806,7 +807,7 @@ export function ShowcasePage() {
                   aria-label="Filter cases by status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                  className="min-h-11 sm:h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus-visible:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/20"
                 >
                   <option value="all">All statuses</option>
                   <option value="Draft">Draft</option>
@@ -824,7 +825,7 @@ export function ShowcasePage() {
                   {draftsQuery.error.message}
                 </Alert>
               ) : drafts.length === 0 ? (
-                <p className="text-sm text-slate-500">{t('showcase.noDraftCases')}</p>
+                <p className="text-sm text-slate-600">{t('showcase.noDraftCases')}</p>
               ) : (
                 <ul className="space-y-3">
                   {drafts.map((c) => (
@@ -950,91 +951,80 @@ export function ShowcasePage() {
 
       {/* Withdraw Consent Confirmation Modal */}
       {withdrawTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="withdraw-consent-title"
-            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
-          >
-            <h3 id="withdraw-consent-title" className="text-base font-semibold text-slate-900">
-              {t('showcase.withdrawConfirmTitle')}
-            </h3>
-            <p className="text-sm text-slate-600">{t('showcase.withdrawConfirmBody')}</p>
-            <div className="space-y-1">
-              <Label htmlFor="withdraw-reason">{t('showcase.withdrawReasonLabel')}</Label>
-              <Input
-                id="withdraw-reason"
-                value={withdrawReason}
-                onChange={(e) => setWithdrawReason(e.target.value)}
-                placeholder="e.g. Patient withdrew consent on follow-up"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setWithdrawTarget(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={withdrawConsentMutation.isPending}
-                onClick={() =>
-                  withdrawConsentMutation.mutate({
-                    id: withdrawTarget.id,
-                    reason: withdrawReason,
-                  })
-                }
-              >
-                {t('showcase.confirmWithdrawBtn')}
-              </Button>
-            </div>
+        <ModalDialog
+          onClose={() => setWithdrawTarget(null)}
+          labelledBy="withdraw-consent-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="withdraw-consent-title" className="text-base font-semibold text-slate-900">
+            {t('showcase.withdrawConfirmTitle')}
+          </h3>
+          <p className="text-sm text-slate-600">{t('showcase.withdrawConfirmBody')}</p>
+          <div className="space-y-1">
+            <Label htmlFor="withdraw-reason">{t('showcase.withdrawReasonLabel')}</Label>
+            <Input
+              id="withdraw-reason"
+              data-autofocus
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+              placeholder="e.g. Patient withdrew consent on follow-up"
+            />
           </div>
-        </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setWithdrawTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={withdrawConsentMutation.isPending}
+              onClick={() =>
+                withdrawConsentMutation.mutate({
+                  id: withdrawTarget.id,
+                  reason: withdrawReason,
+                })
+              }
+            >
+              {t('showcase.confirmWithdrawBtn')}
+            </Button>
+          </div>
+        </ModalDialog>
       )}
 
       {/* Soft Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-case-title"
-            className="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
-          >
-            <h3 id="delete-case-title" className="text-base font-semibold text-slate-900">
-              Soft-delete showcase case?
-            </h3>
-            <p className="text-sm text-slate-600">
-              &ldquo;{deleteTarget.title}&rdquo; will be hidden from active lists (soft delete
-              only).
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setDeleteTarget(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={deleteCaseMutation.isPending}
-                onClick={() => deleteCaseMutation.mutate(deleteTarget.id)}
-              >
-                Confirm Delete
-              </Button>
-            </div>
+        <ModalDialog
+          onClose={() => setDeleteTarget(null)}
+          labelledBy="delete-case-title"
+          panelClassName="space-y-4"
+        >
+          <h3 id="delete-case-title" className="text-base font-semibold text-slate-900">
+            Soft-delete showcase case?
+          </h3>
+          <p className="text-sm text-slate-600">
+            &ldquo;{deleteTarget.title}&rdquo; will be hidden from active lists (soft delete only).
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={deleteCaseMutation.isPending}
+              onClick={() => deleteCaseMutation.mutate(deleteTarget.id)}
+            >
+              Confirm Delete
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

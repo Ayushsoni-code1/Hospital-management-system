@@ -122,7 +122,8 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     };
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -585,7 +586,8 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
@@ -650,7 +652,8 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
 
   it('wires Doctor slide-over Payments tab read-only to real invoices, installment schedule, and PDF receipts (D2, X1)', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);
       if (url === '/api/users/doctors') {
         return jsonResponse({
@@ -909,7 +912,8 @@ describe('Phase 6 Client: Payments, Installments, Overdue Links, Doctor Read-Onl
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
       const method = init?.method ?? 'GET';
 
       if (url.startsWith('/api/settings')) return jsonResponse(SETTINGS_PAYLOAD);

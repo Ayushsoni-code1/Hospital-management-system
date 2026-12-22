@@ -43,7 +43,7 @@ export function WaitTimer({
       className="inline-flex items-center gap-1 text-xs font-medium text-slate-700"
       title="Time spent in Arrived & Waiting"
     >
-      <Clock className="h-3 w-3 text-slate-500" aria-hidden="true" />
+      <Clock className="h-3 w-3 text-slate-600" aria-hidden="true" />
       <span>{formatDuration(totalMs)}</span>
     </span>
   );

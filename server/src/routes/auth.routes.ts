@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
+import type { Role } from '../config/roles.js';
 import { requireAuth } from '../middleware/auth.js';
 import { issueCsrfToken } from '../middleware/csrf.js';
 import { validateBody } from '../middleware/validate.js';
@@ -73,6 +74,8 @@ export function createAuthRouter(loginRateLimiter: RequestHandler) {
   router.post('/logout', async (req, res) => {
     let sessionId: string | undefined;
     let actorId: string | undefined;
+    let actorRoles: Role[] | undefined;
+    let refreshCookie: string | undefined;
 
     const accessCookie = req.cookies?.[ACCESS_COOKIE_NAME] as string | undefined;
     if (accessCookie) {
@@ -80,21 +83,21 @@ export function createAuthRouter(loginRateLimiter: RequestHandler) {
         const decoded = verifyAccessToken(accessCookie);
         sessionId = decoded.sid;
         actorId = decoded.sub;
+        actorRoles = decoded.roles;
       } catch {
-        // Ignore invalid/expired access token during logout; try refresh cookie
+        // Ignore invalid/expired access token during logout; verify refresh cookie instead
       }
     }
 
     if (!sessionId) {
-      const refreshCookie = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
-      if (refreshCookie && refreshCookie.includes('.')) {
-        sessionId = refreshCookie.slice(0, refreshCookie.indexOf('.'));
-      }
+      refreshCookie = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
     }
 
     await revokeSession({
       sessionId,
+      refreshCookie,
       actorId,
+      actorRoles,
       ip: req.ip ?? 'unknown',
       userAgent: req.get('user-agent'),
     });
