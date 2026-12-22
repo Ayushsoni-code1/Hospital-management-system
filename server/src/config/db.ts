@@ -47,8 +47,19 @@ export async function connectDatabase(overrideUri?: string): Promise<string> {
       }
     }
 
+    const isServerless = Boolean(process.env.VERCEL);
     await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 15000,
+      ...(isServerless
+        ? {
+            // Bound per-function pool on Vercel Serverless for Atlas M0 connection limits
+            maxPoolSize: 5,
+            minPoolSize: 0,
+            maxIdleTimeMS: 30000,
+            connectTimeoutMS: 10000,
+            socketTimeoutMS: 30000,
+          }
+        : {}),
     });
 
     logger.info('Connected to MongoDB', {
