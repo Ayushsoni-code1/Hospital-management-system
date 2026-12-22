@@ -26,6 +26,7 @@ tags:
   - name: Invoices
   - name: Payments
   - name: Installments
+  - name: Pharmacy
   - name: Showcase
   - name: Reports
 
@@ -529,6 +530,10 @@ paths:
           schema:
             type: string
         - in: query
+          name: actorId
+          schema:
+            type: string
+        - in: query
           name: page
           schema:
             type: integer
@@ -700,6 +705,15 @@ paths:
           name: status
           schema:
             type: string
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: includeReview
+          schema:
+            type: string
+            enum: ['true', 'false']
       responses:
         '200':
           description: Visit list
@@ -1088,6 +1102,28 @@ paths:
       summary: List invoices (all staff; doctors read-only)
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: visitId
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [draft, finalized, cancelled]
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
       responses:
         '200':
           description: Invoices list
@@ -1166,6 +1202,11 @@ paths:
           schema:
             type: string
             enum: ['true', 'false']
+        - in: query
+          name: preview
+          schema:
+            type: string
+            enum: ['true', 'false']
       responses:
         '200':
           description: A4 PDF bytes
@@ -1210,6 +1251,31 @@ paths:
       summary: List payments (doctors read-only)
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: invoiceId
+          schema:
+            type: string
+        - in: query
+          name: reversalStatus
+          schema:
+            type: string
+        - in: query
+          name: dateIST
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
       responses:
         '200':
           description: Payments list
@@ -1333,6 +1399,15 @@ paths:
       summary: List installment plans
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: invoiceId
+          schema:
+            type: string
       responses:
         '200':
           description: Installment plans
@@ -1346,10 +1421,175 @@ paths:
         '201':
           description: Installment plan created
 
+  /api/pharmacy/medicines:
+    get:
+      tags: [Pharmacy]
+      summary: List clinic medicine inventory (all authenticated staff)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: activeOnly
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: lowStockOnly
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: inStockOnly
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine catalog list
+    post:
+      tags: [Pharmacy]
+      summary: Add medicine stock item (Admin only; MRP in integer paise)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Medicine created
+
+  /api/pharmacy/medicines/{id}:
+    patch:
+      tags: [Pharmacy]
+      summary: Update medicine details or adjust stock delta (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine updated
+    delete:
+      tags: [Pharmacy]
+      summary: Soft-delete medicine item (Admin only)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine soft-deleted
+
+  /api/pharmacy/summary:
+    get:
+      tags: [Pharmacy]
+      summary: Today's medicine sales summary and stock/expiry alerts (Receptionist or Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: dateIST
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispense & inventory summary
+
+  /api/pharmacy/patients/{patientId}/prescriptions:
+    get:
+      tags: [Pharmacy]
+      summary: Project recent prescribed medicines matched to clinic stock without exposing clinical/private notes (Receptionist or Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: patientId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prescription autofill suggestions
+
+  /api/pharmacy/dispenses:
+    get:
+      tags: [Pharmacy]
+      summary: List medicine dispense transactions (all staff; doctor read-only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: patientId
+          schema:
+            type: string
+        - in: query
+          name: dateIST
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [dispensed, cancelled]
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Dispense records
+    post:
+      tags: [Pharmacy]
+      summary: Dispense medicines atomically, deduct stock, generate bill and optional receipt (Receptionist or Admin)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      responses:
+        '201':
+          description: Dispense completed with invoice and optional payment receipt
+
+  /api/pharmacy/dispenses/{id}/cancel:
+    post:
+      tags: [Pharmacy]
+      summary: Cancel dispense and atomically restore catalog stock (Receptionist or Admin; credit note required if finalized)
+      security:
+        - cookieAuth: []
+        - csrfToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispense cancelled and stock restored
+
   /api/showcase/public:
     get:
       tags: [Showcase]
       summary: Public showcase gallery (only when ClinicSettings.showcasePublic=true)
+      parameters:
+        - in: query
+          name: tag
+          schema:
+            type: string
       responses:
         '200':
           description: Published anonymized cases
@@ -1359,9 +1599,18 @@ paths:
   /api/showcase/kiosk:
     get:
       tags: [Showcase]
-      summary: Waiting-room kiosk display feed (requires revocable X-Kiosk-Token)
+      summary: Waiting-room kiosk display feed (requires revocable X-Kiosk-Token or token query)
       security:
         - kioskToken: []
+      parameters:
+        - in: query
+          name: tag
+          schema:
+            type: string
+        - in: query
+          name: token
+          schema:
+            type: string
       responses:
         '200':
           description: Published anonymized cases for kiosk
@@ -1374,6 +1623,19 @@ paths:
       summary: List showcase drafts/cases (Doctor own, Admin all; 403 for Receptionist)
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: doctorId
+          schema:
+            type: string
+        - in: query
+          name: tag
+          schema:
+            type: string
       responses:
         '200':
           description: Showcase cases
@@ -1607,6 +1869,15 @@ paths:
       summary: Daily collection breakdown by payment mode (Admin only)
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
       responses:
         '200':
           description: Daily collection report
@@ -1627,6 +1898,15 @@ paths:
       summary: Patient registrations and visit volume by status/type/doctor (Admin only)
       security:
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
       responses:
         '200':
           description: Patient & visit counts report

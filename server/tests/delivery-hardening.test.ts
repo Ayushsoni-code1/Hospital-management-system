@@ -25,7 +25,7 @@ describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () 
   afterEach(() => {
     destroyStorageClients();
     setS3ClientForTest(null);
-    (env as { STORAGE_PROVIDER: 'local' | 's3' }).STORAGE_PROVIDER = 'local';
+    (env as { STORAGE_PROVIDER: 'local' | 's3' | 'vercel_blob' }).STORAGE_PROVIDER = 'local';
     (env as { SERVE_CLIENT: boolean | undefined }).SERVE_CLIENT = undefined;
     (env as { IS_COOKIE_SECURE: boolean }).IS_COOKIE_SECURE = false;
   });
@@ -109,6 +109,46 @@ describe('Phase 9: Hardening, Seed Data, S3 Storage & SPA Serving (X2, X4)', () 
     });
     expect(prodHttpOverride.IS_COOKIE_SECURE).toBe(false);
     expect(prodHttpOverride.STORAGE_PROVIDER).toBe('s3');
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        USE_MEMORY_DB: 'false',
+        MONGODB_URI: 'mongodb://mongo:27017/clinic?replicaSet=rs0',
+        STORAGE_PROVIDER: 'vercel_blob',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        JWT_REFRESH_SECRET: 'b'.repeat(32),
+        CSRF_SECRET: 'c'.repeat(32),
+        SIGNED_URL_SECRET: 'd'.repeat(32),
+      }),
+    ).toThrow(/BLOB_READ_WRITE_TOKEN/);
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        VERCEL: '1',
+        USE_MEMORY_DB: 'false',
+        MONGODB_URI: 'mongodb://mongo:27017/clinic?replicaSet=rs0',
+        STORAGE_PROVIDER: 'local',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        JWT_REFRESH_SECRET: 'b'.repeat(32),
+        CSRF_SECRET: 'c'.repeat(32),
+        SIGNED_URL_SECRET: 'd'.repeat(32),
+      }),
+    ).toThrow(/STORAGE_PROVIDER/);
+
+    const vercelBlobAuto = parseEnv({
+      NODE_ENV: 'production',
+      VERCEL: '1',
+      USE_MEMORY_DB: 'false',
+      MONGODB_URI: 'mongodb://mongo:27017/clinic?replicaSet=rs0',
+      BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_test_token',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+      CSRF_SECRET: 'c'.repeat(32),
+      SIGNED_URL_SECRET: 'd'.repeat(32),
+    });
+    expect(vercelBlobAuto.STORAGE_PROVIDER).toBe('vercel_blob');
 
     let destroyed = false;
     const bucketStore = new Map<string, Buffer>();

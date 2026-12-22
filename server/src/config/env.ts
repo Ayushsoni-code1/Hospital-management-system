@@ -28,8 +28,11 @@ const envSchema = z
     CLIENT_ORIGIN: z.string().min(1).default('http://localhost:5174'),
     USE_MEMORY_DB: z
       .enum(['true', 'false'])
-      .default('true')
-      .transform((val) => val === 'true'),
+      .optional()
+      .transform((val) => {
+        if (val !== undefined) return val === 'true';
+        return true;
+      }),
     MONGODB_URI: z.string().optional(),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
@@ -40,8 +43,18 @@ const envSchema = z
       .optional()
       .transform((val) => (val === undefined ? undefined : val === 'true')),
     IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
-    STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+    STORAGE_PROVIDER: z.enum(['local', 's3', 'vercel_blob']).default('local'),
     STORAGE_LOCAL_DIR: z.string().min(1).default('./uploads'),
+    BLOB_READ_WRITE_TOKEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    VERCEL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
     S3_ENDPOINT: z
       .string()
       .trim()
@@ -143,18 +156,69 @@ const envSchema = z
         });
       }
     }
+    if (data.STORAGE_PROVIDER === 'vercel_blob' && !data.BLOB_READ_WRITE_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BLOB_READ_WRITE_TOKEN'],
+        message: 'BLOB_READ_WRITE_TOKEN is required when STORAGE_PROVIDER=vercel_blob',
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.VERCEL && data.STORAGE_PROVIDER === 'local') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_PROVIDER'],
+        message:
+          'STORAGE_PROVIDER cannot be local on Vercel production deployments; configure vercel_blob or s3',
+      });
+    }
   });
 
-export type EnvConfig = Omit<z.infer<typeof envSchema>, 'CLIENT_ORIGIN'> & {
+export type EnvConfig = Omit<
+  z.infer<typeof envSchema>,
+  'CLIENT_ORIGIN' | 'BLOB_READ_WRITE_TOKEN' | 'VERCEL'
+> & {
   CLIENT_ORIGINS: string[];
   IS_COOKIE_SECURE: boolean;
 };
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig {
-  const parsed = envSchema.parse(rawEnv);
-  const origins = parsed.CLIENT_ORIGIN.split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const normalizedRawEnv: Record<string, string | undefined> = { ...rawEnv };
+  if (
+    normalizedRawEnv.USE_MEMORY_DB === undefined &&
+    normalizedRawEnv.NODE_ENV === 'production' &&
+    normalizedRawEnv.MONGODB_URI?.trim()
+  ) {
+    normalizedRawEnv.USE_MEMORY_DB = 'false';
+  }
+  if (
+    normalizedRawEnv.STORAGE_PROVIDER === undefined &&
+    normalizedRawEnv.BLOB_READ_WRITE_TOKEN?.trim()
+  ) {
+    normalizedRawEnv.STORAGE_PROVIDER = 'vercel_blob';
+  }
+
+  const parsed = envSchema.parse(normalizedRawEnv);
+  const originSet = new Set(
+    parsed.CLIENT_ORIGIN.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  if (normalizedRawEnv.VERCEL) {
+    for (const host of [
+      normalizedRawEnv.VERCEL_URL,
+      normalizedRawEnv.VERCEL_BRANCH_URL,
+      normalizedRawEnv.VERCEL_PROJECT_PRODUCTION_URL,
+    ]) {
+      if (host?.trim()) {
+        const cleanHost = host
+          .trim()
+          .replace(/^https?:\/\//, '')
+          .replace(/\/+$/, '');
+        originSet.add(`https://${cleanHost}`);
+      }
+    }
+  }
+  const origins = Array.from(originSet);
 
   return {
     NODE_ENV: parsed.NODE_ENV,

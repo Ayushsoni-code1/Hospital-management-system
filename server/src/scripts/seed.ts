@@ -11,6 +11,9 @@ async function run() {
     );
   }
 
+  if (process.env.RESET_DEMO_PASSWORDS === 'true' && env.NODE_ENV === 'production') {
+    throw new Error('Refusing RESET_DEMO_PASSWORDS=true when NODE_ENV=production');
+  }
   await connectDatabase();
   const result = await seedDemoClinicData({
     resetExistingPasswords: process.env.RESET_DEMO_PASSWORDS === 'true',

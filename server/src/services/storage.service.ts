@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { get as getVercelBlob, put as putVercelBlob } from '@vercel/blob';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors.js';
@@ -109,6 +110,17 @@ async function writeStoredObject(
   buffer: Buffer,
   mime: AllowedMime,
 ): Promise<void> {
+  if (env.STORAGE_PROVIDER === 'vercel_blob') {
+    assertValidStorageKey(storageKey);
+    await putVercelBlob(`clinic/${storageKey}`, buffer, {
+      access: 'private',
+      contentType: mime,
+      addRandomSuffix: false,
+      allowOverwrite: false,
+    });
+    return;
+  }
+
   if (env.STORAGE_PROVIDER === 's3') {
     const client = getS3Client();
     await client.send(
@@ -289,6 +301,22 @@ export async function readStoredObject(
   assertValidStorageKey(storageKey);
   const ext = path.extname(storageKey).toLowerCase();
   const mime = EXT_TO_MIME[ext] ?? 'application/pdf';
+
+  if (env.STORAGE_PROVIDER === 'vercel_blob') {
+    try {
+      const result = await getVercelBlob(`clinic/${storageKey}`, { access: 'private' });
+      if (!result || result.statusCode !== 200 || !result.stream) {
+        throw new NotFoundError('File not found');
+      }
+      const arrayBuf = await new Response(result.stream).arrayBuffer();
+      return { buffer: Buffer.from(arrayBuf), mime };
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        throw err;
+      }
+      throw new NotFoundError('File not found');
+    }
+  }
 
   if (env.STORAGE_PROVIDER === 's3') {
     try {

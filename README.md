@@ -2,18 +2,18 @@
 
 A full-stack, role-enforced web application for a single Indian outpatient clinic with multiple doctors, designed to replace paper registers and grow into a multi-department hospital system.
 
-- **Reception Desk (`/reception`)**: Patient intake with keyboard-first registration & autosaved draft, typo-tolerant search (`NEW`/`RETURNING` badges), live waiting-room queue & daily tokens, external medications/treatments tracking, append-only payments & EMI schedules, overdue reminders (`tel:` / `wa.me`), and stamped/signed A4 PDF invoices & credit notes.
-- **Doctor Console (`/doctor`)**: Real-time 4-group queue (`Arriving`, `At the clinic`, `On Hold`, `In consultation`), arrival chime, keyboard navigation (`↑`/`↓`, `Enter`, `H`), `<300 ms` hover-prefetched 6-tab patient detail slide-over, vitals, clinical notes with strict doctor-only `privateNote`, prescriptions, treatment plans, and bill signature opt-in.
+- **Reception Desk (`/reception`)**: Patient intake with keyboard-first registration & autosaved draft, typo-tolerant search (`NEW`/`RETURNING` badges), live waiting-room queue & daily tokens, Next Appointments follow-up list (`A`), external medications/treatments tracking, append-only payments & EMI schedules (`P`), **Medicine Dispense Cashier Counter (`M`)** with stock/batch/expiry tracking & prescription autofill, overdue reminders (`tel:` / `wa.me`), and stamped/signed A4 PDF invoices & credit notes (`B`).
+- **Doctor Console (`/doctor`)**: Real-time 4-group queue (`Arriving`, `At the clinic`, `On Hold`, `In consultation`), prior-day flagged review banner, arrival chime, keyboard navigation (`↑`/`↓`, `Enter`, `H`), `<300 ms` hover-prefetched 6-tab patient detail slide-over, vitals, clinical notes with strict doctor-only `privateNote`, prescriptions, treatment plans, follow-up booking, and bill signature opt-in.
 - **Case Showcase (`/showcase`, `/showcase/display`)**: Anonymized, written-consent-gated before/after case studies, admin approval & instant consent withdrawal, in-consultation tag gallery, and revocable token-authenticated waiting-room kiosk slideshow.
-- **Admin Workspace (`/admin/*`)**: Staff & multi-role user management, clinic branding (logo, stamp) & settings, service price list, payment reversal approvals, daily collection / dues / patient-count reports, and append-only security audit log.
+- **Admin Workspace (`/admin/*`)**: Staff & multi-role user management, clinic branding (logo, stamp) & settings, service price list & medicine stock inventory, payment reversal approvals, daily collection / dues / patient-count reports, and append-only security audit log.
 
 ---
 
 ## Tech Stack
 
 - **Frontend (`/client`)**: React 19, TypeScript, Vite 8, React Router 7, TanStack Query 5, Tailwind CSS 4, React Hook Form + Zod, i18next (`en` locale, ready for `hi`), Sonner, Socket.IO Client.
-- **Backend (`/server`)**: Node.js 22, Express 5, TypeScript, Mongoose 9, Zod 4, Socket.IO 4, Argon2id, JWT (`httpOnly` cookies) + HMAC CSRF, Helmet, Sharp (EXIF stripping & resizing), Puppeteer Core (Chromium A4 PDF) with PDFKit fallback, `@aws-sdk/client-s3` (S3/MinIO or local signed-URL disk stub).
-- **Database & Storage**: MongoDB 8 (replica set `rs0` for ACID payment/invoice/token transactions); MinIO / S3-compatible object storage in Docker/production, or `MongoMemoryReplSet` + `./uploads` locally without Docker.
+- **Backend (`/server`)**: Node.js 22, Express 5, TypeScript, Mongoose 9, Zod 4, Socket.IO 4, Argon2id, JWT (`httpOnly` cookies) + HMAC CSRF, Helmet, Sharp (EXIF stripping & resizing), Puppeteer Core (Chromium A4 PDF) with PDFKit fallback, `@aws-sdk/client-s3` (S3/MinIO) and `@vercel/blob` (Vercel private Blob storage) or local signed-URL disk stub.
+- **Database & Storage**: MongoDB 8 (replica set `rs0` for ACID payment/invoice/token/stock transactions); MinIO/S3, private `@vercel/blob` (Vercel), or `MongoMemoryReplSet` + `./uploads` locally without Docker.
 - **Testing & Tooling**: Vitest, Supertest, React Testing Library, `mongodb-memory-server`, Playwright E2E, ESLint 10, Prettier.
 
 ---
@@ -98,32 +98,33 @@ Prerequisites: Node.js 22 LTS and npm 10+.
 
 All server configuration is validated at startup with Zod (`server/src/config/env.ts`).
 
-| Variable                    | Default / Required                  | Purpose                                                                      |
-| --------------------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
-| `NODE_ENV`                  | `development`                       | `development` \| `test` \| `production`                                      |
-| `PORT`                      | `4000`                              | HTTP + Socket.IO listen port                                                 |
-| `TZ`                        | `Asia/Kolkata`                      | Clinic timezone for IST day keys, receipts, and FY boundaries                |
-| `CLIENT_ORIGIN`             | `http://localhost:5174`             | Comma-separated CORS/CSP origin allowlist                                    |
-| `SERVE_CLIENT`              | auto in prod                        | Serve `client/dist` SPA from Express (`true` / `false`)                      |
-| `USE_MEMORY_DB`             | `true`                              | `true` for local `MongoMemoryReplSet` (disallowed in `production`)           |
-| `MONGODB_URI`               | required when `USE_MEMORY_DB=false` | MongoDB replica set URI (e.g. `mongodb://mongo:27017/clinic?replicaSet=rs0`) |
-| `JWT_ACCESS_SECRET`         | **required (≥32 chars)**            | Signs 15-minute access JWTs                                                  |
-| `JWT_REFRESH_SECRET`        | **required (≥32 chars)**            | Signs 7-day refresh JWTs                                                     |
-| `CSRF_SECRET`               | **required (≥32 chars)**            | Signs double-submit CSRF tokens                                              |
-| `SIGNED_URL_SECRET`         | **required (≥32 chars)**            | Signs expiring `/api/files/signed/:token` URLs                               |
-| `COOKIE_SECURE`             | `true` in prod / `false` in dev     | Set `false` only for local HTTP Docker demos                                 |
-| `IDLE_TIMEOUT_MINUTES`      | `30`                                | Server-side session idle expiry                                              |
-| `STORAGE_PROVIDER`          | `local`                             | `local` (disk stub) or `s3` (AWS S3 / MinIO)                                 |
-| `STORAGE_LOCAL_DIR`         | `./uploads`                         | Directory when `STORAGE_PROVIDER=local`                                      |
-| `S3_ENDPOINT`               | optional                            | Custom S3 endpoint (e.g. `http://minio:9000`)                                |
-| `S3_REGION`                 | `ap-south-1`                        | S3 region                                                                    |
-| `S3_BUCKET`                 | required if `s3`                    | Target S3/MinIO bucket name                                                  |
-| `S3_ACCESS_KEY_ID`          | required if `s3`                    | S3 access key                                                                |
-| `S3_SECRET_ACCESS_KEY`      | required if `s3`                    | S3 secret key                                                                |
-| `S3_FORCE_PATH_STYLE`       | `true`                              | Path-style URLs for MinIO compatibility                                      |
-| `PDF_ENGINE`                | optional                            | Set `pdfkit` to force PDFKit instead of Puppeteer/Chromium                   |
-| `PUPPETEER_EXECUTABLE_PATH` | optional                            | Path to Chromium/Chrome binary (set `/usr/bin/chromium` in Docker)           |
-| `LOG_LEVEL`                 | `info`                              | `debug` \| `info` \| `warn` \| `error`                                       |
+| Variable                    | Default / Required                  | Purpose                                                                            |
+| --------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| `NODE_ENV`                  | `development`                       | `development` \| `test` \| `production`                                            |
+| `PORT`                      | `4000`                              | HTTP + Socket.IO listen port                                                       |
+| `TZ`                        | `Asia/Kolkata`                      | Clinic timezone for IST day keys, receipts, and FY boundaries                      |
+| `CLIENT_ORIGIN`             | `http://localhost:5174`             | Comma-separated CORS/CSP origin allowlist                                          |
+| `SERVE_CLIENT`              | auto in prod                        | Serve `client/dist` SPA from Express (`true` / `false`)                            |
+| `USE_MEMORY_DB`             | `true`                              | `true` for local `MongoMemoryReplSet` (disallowed in `production`)                 |
+| `MONGODB_URI`               | required when `USE_MEMORY_DB=false` | MongoDB replica set URI (e.g. `mongodb://mongo:27017/clinic?replicaSet=rs0`)       |
+| `JWT_ACCESS_SECRET`         | **required (≥32 chars)**            | Signs 15-minute access JWTs                                                        |
+| `JWT_REFRESH_SECRET`        | **required (≥32 chars)**            | Signs 7-day refresh JWTs                                                           |
+| `CSRF_SECRET`               | **required (≥32 chars)**            | Signs double-submit CSRF tokens                                                    |
+| `SIGNED_URL_SECRET`         | **required (≥32 chars)**            | Signs expiring `/api/files/signed/:token` URLs                                     |
+| `COOKIE_SECURE`             | `true` in prod / `false` in dev     | Set `false` only for local HTTP Docker demos                                       |
+| `IDLE_TIMEOUT_MINUTES`      | `30`                                | Server-side session idle expiry                                                    |
+| `STORAGE_PROVIDER`          | `local`                             | `local` (disk stub), `s3` (AWS S3 / MinIO), or `vercel_blob` (private Vercel Blob) |
+| `BLOB_READ_WRITE_TOKEN`     | required if `vercel_blob`           | Vercel Blob read/write token (auto-selects `vercel_blob` when set on Vercel)       |
+| `STORAGE_LOCAL_DIR`         | `./uploads`                         | Directory when `STORAGE_PROVIDER=local`                                            |
+| `S3_ENDPOINT`               | optional                            | Custom S3 endpoint (e.g. `http://minio:9000`)                                      |
+| `S3_REGION`                 | `ap-south-1`                        | S3 region                                                                          |
+| `S3_BUCKET`                 | required if `s3`                    | Target S3/MinIO bucket name                                                        |
+| `S3_ACCESS_KEY_ID`          | required if `s3`                    | S3 access key                                                                      |
+| `S3_SECRET_ACCESS_KEY`      | required if `s3`                    | S3 secret key                                                                      |
+| `S3_FORCE_PATH_STYLE`       | `true`                              | Path-style URLs for MinIO compatibility                                            |
+| `PDF_ENGINE`                | optional                            | Set `pdfkit` to force PDFKit instead of Puppeteer/Chromium                         |
+| `PUPPETEER_EXECUTABLE_PATH` | optional                            | Path to Chromium/Chrome binary (set `/usr/bin/chromium` in Docker)                 |
+| `LOG_LEVEL`                 | `info`                              | `debug` \| `info` \| `warn` \| `error`                                             |
 
 ---
 
@@ -150,8 +151,9 @@ All server configuration is validated at startup with Zod (`server/src/config/en
 │   │   ├── scripts/         # CLI seed entrypoint
 │   │   └── utils/           # Integer-paise math & Indian words, IST time/FY utils, PHI-redacting logger
 │   └── tests/               # Vitest + Supertest + MongoMemoryReplSet integration tests
-├── e2e/                     # Playwright end-to-end specs (3 core flows)
+├── e2e/                     # Playwright end-to-end specs (5 flows incl. appointments & pharmacy counter)
 ├── docs/openapi.yaml        # OpenAPI 3.0.3 API specification
+├── vercel.json              # Vercel serverless API & static Vite SPA configuration
 ├── PRIVACY.md               # DPDP Act 2023 compliance posture & assumptions
 ├── Dockerfile               # Multi-stage Node 22 + Chromium production image
 └── docker-compose.yml       # MongoDB 8 RS + MinIO + Clinic App stack
@@ -170,6 +172,8 @@ Permissions are strictly enforced on the server (deny-by-default). Users store `
 | Clinical notes (`sharedNotes`, `diagnosis`, `prescription`)               |  No (`403`)  |                Own / Patient history                 | Read shared only (`403` write) |      Full      |
 | Doctor-only `ClinicalNote.privateNote`                                    |  **Never**   |                    Own notes only                    |           **Never**            | Own notes only |
 | Invoices, payments, installment plans, credit notes                       |     Yes      |               Read-only (`403` write)                |              Yes               |      Yes       |
+| Medicine catalog & stock management (`/api/pharmacy/medicines`)           |  Read-only   |                      Read-only                       |              Yes               |      Yes       |
+| Medicine dispense cashier counter (`/api/pharmacy/dispenses`)             |     Yes      |              Read-only (`403` checkout)              |              Yes               |      Yes       |
 | Approve payment reversals                                                 |  No (`403`)  |                      No (`403`)                      |              Yes               |      Yes       |
 | Case showcase drafts & submission                                         |  No (`403`)  |                      Own drafts                      |            View all            | View all + Own |
 | Approve showcase / Withdraw consent / Kiosk tokens                        |  No (`403`)  |                      No (`403`)                      |              Yes               |      Yes       |
@@ -188,7 +192,7 @@ Because all financial and clinical records reside in MongoDB (replica set `rs0`)
 
 ```bash
 mkdir -p backups
-docker compose exec -T mongo mongodump --uri="mongodb://localhost:27017/clinic?replicaSet=rs0" --archive --gzip > backups/clinic-$(date +%Y%m%d-%H%M%S).archive.gz
+docker compose exec -T mongo mongodump --uri="mongodb://localhost:27017/clinic?replicaSet=rs0" --oplog --archive --gzip > backups/clinic-$(date +%Y%m%d-%H%M%S).archive.gz
 ```
 
 **MongoDB Atlas / External Replica Set:**

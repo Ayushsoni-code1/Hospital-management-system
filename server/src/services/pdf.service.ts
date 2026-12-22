@@ -199,6 +199,7 @@ export async function generateReceiptPdfWithPuppeteer(html: string): Promise<Buf
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,
+    timeout: 15_000,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
 
@@ -305,7 +306,10 @@ export async function generatePaymentReceiptPdf(data: ReceiptPdfInput): Promise<
   buffer: Buffer;
   engine: 'puppeteer' | 'pdfkit';
 }> {
-  const preferPdfKit = process.env.PDF_ENGINE === 'pdfkit' || process.env.NODE_ENV === 'test';
+  const preferPdfKit =
+    process.env.PDF_ENGINE === 'pdfkit' ||
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.VERCEL);
   if (!preferPdfKit) {
     try {
       const html = renderReceiptHtml(data);
@@ -1200,7 +1204,10 @@ export async function generateInvoicePdf(data: InvoicePdfInput): Promise<{
   buffer: Buffer;
   engine: 'puppeteer' | 'pdfkit';
 }> {
-  const preferPdfKit = process.env.PDF_ENGINE === 'pdfkit' || process.env.NODE_ENV === 'test';
+  const preferPdfKit =
+    process.env.PDF_ENGINE === 'pdfkit' ||
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.VERCEL);
   if (!preferPdfKit) {
     try {
       const html = renderInvoiceHtml(data);

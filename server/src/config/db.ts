@@ -4,48 +4,79 @@ import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
 let memoryReplSet: MongoMemoryReplSet | null = null;
+let connectPromise: Promise<string> | null = null;
 
 export async function connectDatabase(overrideUri?: string): Promise<string> {
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection.host;
   }
 
-  let uri = overrideUri;
-  if (!uri) {
-    if (env.USE_MEMORY_DB) {
-      if (env.NODE_ENV === 'production') {
-        throw new Error('Cannot start MongoMemoryReplSet in production');
-      }
-      logger.info('Starting 1-node MongoMemoryReplSet for local environment');
-      const { MongoMemoryReplSet } = await import('mongodb-memory-server');
-      memoryReplSet = await MongoMemoryReplSet.create({
-        replSet: {
-          count: 1,
-          storageEngine: 'wiredTiger',
-        },
-      });
-      uri = memoryReplSet.getUri();
-    } else {
-      if (!env.MONGODB_URI) {
-        throw new Error('MONGODB_URI is required when USE_MEMORY_DB=false');
-      }
-      uri = env.MONGODB_URI;
-    }
+  if (connectPromise && !overrideUri) {
+    return connectPromise;
   }
 
-  await mongoose.connect(uri, {
-    serverSelectionTimeoutMS: 15000,
-  });
+  if (mongoose.connection.readyState === 2) {
+    await mongoose.connection.asPromise();
+    return mongoose.connection.host;
+  }
 
-  logger.info('Connected to MongoDB', {
-    memoryDb: Boolean(memoryReplSet),
-    dbName: mongoose.connection.name,
-  });
+  const pending = (async (): Promise<string> => {
+    let uri = overrideUri;
+    if (!uri) {
+      if (env.USE_MEMORY_DB) {
+        if (env.NODE_ENV === 'production') {
+          throw new Error('Cannot start MongoMemoryReplSet in production');
+        }
+        logger.info('Starting 1-node MongoMemoryReplSet for local environment');
+        const memoryServerPkg = 'mongodb-memory-server';
+        const { MongoMemoryReplSet: MemoryReplSetCtor } = (await import(
+          memoryServerPkg
+        )) as typeof import('mongodb-memory-server');
+        memoryReplSet = await MemoryReplSetCtor.create({
+          replSet: {
+            count: 1,
+            storageEngine: 'wiredTiger',
+          },
+        });
+        uri = memoryReplSet.getUri();
+      } else {
+        if (!env.MONGODB_URI) {
+          throw new Error('MONGODB_URI is required when USE_MEMORY_DB=false');
+        }
+        uri = env.MONGODB_URI;
+      }
+    }
 
-  return uri;
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 15000,
+    });
+
+    logger.info('Connected to MongoDB', {
+      memoryDb: Boolean(memoryReplSet),
+      dbName: mongoose.connection.name,
+    });
+
+    return uri;
+  })();
+
+  if (!overrideUri) {
+    connectPromise = pending;
+  }
+
+  try {
+    return await pending;
+  } finally {
+    if (connectPromise === pending) {
+      connectPromise = null;
+    }
+  }
 }
 
 export async function disconnectDatabase(): Promise<void> {
+  if (connectPromise) {
+    await connectPromise.catch(() => undefined);
+    connectPromise = null;
+  }
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
