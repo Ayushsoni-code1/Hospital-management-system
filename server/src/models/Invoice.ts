@@ -10,6 +10,7 @@ export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 
 export interface InvoiceItem {
   serviceId?: Types.ObjectId;
+  medicineId?: Types.ObjectId;
   description: string;
   quantity: number;
   ratePaise: number;
@@ -54,6 +55,7 @@ export interface InvoiceDocument extends Document<Types.ObjectId>, SoftDeleteFie
   patientId: Types.ObjectId;
   visitId?: Types.ObjectId;
   planId?: Types.ObjectId;
+  dispenseId?: Types.ObjectId;
   doctorId?: Types.ObjectId;
   items: InvoiceItem[];
   subtotalPaise: number;
@@ -86,6 +88,7 @@ const integerPaiseValidator = {
 const invoiceItemSchema = new Schema<InvoiceItem>(
   {
     serviceId: { type: Schema.Types.ObjectId, ref: 'Service' },
+    medicineId: { type: Schema.Types.ObjectId, ref: 'Medicine' },
     description: { type: String, required: true, trim: true, maxlength: 240 },
     quantity: {
       type: Number,
@@ -161,6 +164,7 @@ const invoiceSchema = new Schema<InvoiceDocument>(
     patientId: { type: Schema.Types.ObjectId, ref: 'Patient', required: true },
     visitId: { type: Schema.Types.ObjectId, ref: 'Visit' },
     planId: { type: Schema.Types.ObjectId, ref: 'TreatmentPlan' },
+    dispenseId: { type: Schema.Types.ObjectId, ref: 'MedicineDispense' },
     doctorId: { type: Schema.Types.ObjectId, ref: 'User' },
     items: {
       type: [invoiceItemSchema],

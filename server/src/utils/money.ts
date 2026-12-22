@@ -2,6 +2,7 @@ import { BadRequestError } from './errors.js';
 
 export interface InvoiceItemInput {
   serviceId?: string;
+  medicineId?: string;
   description: string;
   quantity: number;
   ratePaise: number;
@@ -11,6 +12,7 @@ export interface InvoiceItemInput {
 
 export interface ComputedInvoiceItem {
   serviceId?: string;
+  medicineId?: string;
   description: string;
   quantity: number;
   ratePaise: number;
@@ -64,6 +66,7 @@ export function computeInvoiceItem(input: InvoiceItemInput): ComputedInvoiceItem
 
   return {
     ...(input.serviceId ? { serviceId: input.serviceId } : {}),
+    ...(input.medicineId ? { medicineId: input.medicineId } : {}),
     description,
     quantity: input.quantity,
     ratePaise: input.ratePaise,

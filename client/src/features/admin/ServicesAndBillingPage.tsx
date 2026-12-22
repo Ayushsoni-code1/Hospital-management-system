@@ -18,6 +18,7 @@ import { Label } from '../../components/ui/Label';
 import { apiFetch } from '../../lib/api';
 import { formatDateTimeIST, formatINR, rupeesToPaise } from '../../lib/format';
 import type { PaymentRecord, ServiceRecord } from '../../types/billing';
+import { MedicineInventorySection } from '../pharmacy/MedicineInventorySection';
 
 export function ServicesAndBillingPage() {
   const { t } = useTranslation();
@@ -200,7 +201,7 @@ export function ServicesAndBillingPage() {
           {pendingReversalsQuery.isLoading ? (
             <div className="h-16 animate-pulse rounded bg-slate-100" />
           ) : pendingReversals.length === 0 ? (
-            <p className="text-sm text-slate-500">{t('admin.reversalsEmpty')}</p>
+            <p className="text-sm text-slate-600">{t('admin.reversalsEmpty')}</p>
           ) : (
             <ul className="space-y-2.5">
               {pendingReversals.map((pay) => (
@@ -372,12 +373,12 @@ export function ServicesAndBillingPage() {
           {servicesQuery.isLoading ? (
             <div className="h-24 animate-pulse rounded bg-slate-100" />
           ) : services.length === 0 ? (
-            <p className="text-sm text-slate-500">No services configured yet.</p>
+            <p className="text-sm text-slate-600">No services configured yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500">
+                  <tr className="border-b border-slate-200 text-xs text-slate-600">
                     <th className="py-2 pr-3">Service</th>
                     <th className="px-3 py-2">Category</th>
                     <th className="px-3 py-2 text-right">Default Price</th>
@@ -457,7 +458,7 @@ export function ServicesAndBillingPage() {
                               <>
                                 <Button
                                   size="sm"
-                                  className="h-7 px-2 text-xs"
+                                  className="px-2 text-xs"
                                   disabled={updateServiceMutation.isPending}
                                   onClick={() => updateServiceMutation.mutate(svc.id)}
                                 >
@@ -466,7 +467,7 @@ export function ServicesAndBillingPage() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2 text-xs"
+                                  className="px-2 text-xs"
                                   onClick={() => {
                                     setEditingServiceId(null);
                                     setEditSvcError(null);
@@ -481,7 +482,7 @@ export function ServicesAndBillingPage() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label={`Edit ${svc.name}`}
-                                  className="h-7 px-2 text-xs text-slate-700"
+                                  className="px-2 text-xs text-slate-700"
                                   onClick={() => {
                                     setEditingServiceId(svc.id);
                                     setEditSvcName(svc.name);
@@ -496,7 +497,7 @@ export function ServicesAndBillingPage() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2 text-xs"
+                                  className="px-2 text-xs"
                                   onClick={() =>
                                     toggleServiceMutation.mutate({
                                       id: svc.id,
@@ -510,7 +511,7 @@ export function ServicesAndBillingPage() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label={`Delete ${svc.name}`}
-                                  className="h-7 px-2 text-red-700"
+                                  className="px-2.5 text-red-700"
                                   onClick={() => deleteServiceMutation.mutate(svc.id)}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -528,6 +529,8 @@ export function ServicesAndBillingPage() {
           )}
         </CardContent>
       </Card>
+
+      <MedicineInventorySection />
     </div>
   );
 }

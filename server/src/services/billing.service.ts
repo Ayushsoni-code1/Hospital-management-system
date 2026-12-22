@@ -26,6 +26,7 @@ import {
   type ReversalRequestStatus,
 } from '../models/Payment.js';
 import { Patient, type PatientDocument } from '../models/Patient.js';
+import { MedicineDispense } from '../models/MedicineDispense.js';
 import { Service } from '../models/Service.js';
 import { TreatmentPlan } from '../models/TreatmentPlan.js';
 import { User, type UserDocument } from '../models/User.js';
@@ -67,6 +68,7 @@ export type PaymentLabelStatus = 'PAID' | 'PARTLY PAID' | 'DUE';
 
 export interface SerializedInvoiceItem {
   serviceId: string | null;
+  medicineId: string | null;
   description: string;
   quantity: number;
   ratePaise: number;
@@ -112,6 +114,7 @@ export interface SerializedInvoice {
   patientId: string;
   visitId: string | null;
   planId: string | null;
+  dispenseId: string | null;
   doctorId: string | null;
   items: SerializedInvoiceItem[];
   subtotalPaise: number;
@@ -243,7 +246,7 @@ export interface OverdueInstallmentEntry {
   patientMobile: string;
 }
 
-async function ensureCounterDoc(key: string): Promise<void> {
+export async function ensureCounterDoc(key: string): Promise<void> {
   try {
     await Counter.updateOne({ key }, { $setOnInsert: { seq: 0 } }, { upsert: true });
   } catch {
@@ -435,9 +438,11 @@ export async function serializeInvoices(invoices: InvoiceDocument[]): Promise<Se
       patientId: pid,
       visitId: inv.visitId ? String(inv.visitId) : null,
       planId: inv.planId ? String(inv.planId) : null,
+      dispenseId: inv.dispenseId ? String(inv.dispenseId) : null,
       doctorId: inv.doctorId ? String(inv.doctorId) : null,
       items: inv.items.map((item) => ({
         serviceId: item.serviceId ? String(item.serviceId) : null,
+        medicineId: item.medicineId ? String(item.medicineId) : null,
         description: item.description,
         quantity: item.quantity,
         ratePaise: item.ratePaise,
@@ -678,6 +683,7 @@ export async function serializeInstallmentPlans(
 
 export interface DraftInvoiceItemInput {
   serviceId?: string;
+  medicineId?: string;
   description?: string;
   quantity: number;
   ratePaise?: number;
@@ -703,6 +709,7 @@ async function resolveLineItemsWithCatalog(
         throw new BadRequestError('Line item ratePaise is required for custom items');
       }
       return {
+        ...(item.medicineId ? { medicineId: item.medicineId } : {}),
         description: item.description.trim(),
         quantity: item.quantity,
         ratePaise: item.ratePaise,
@@ -717,6 +724,7 @@ async function resolveLineItemsWithCatalog(
     }
     return {
       serviceId: svc.id,
+      ...(item.medicineId ? { medicineId: item.medicineId } : {}),
       description: item.description?.trim() || svc.name,
       quantity: item.quantity,
       ratePaise: item.ratePaise ?? svc.defaultPricePaise,
@@ -869,6 +877,7 @@ export async function updateDraftInvoice(
         resolvedItems ??
         invoice.items.map((item) => ({
           ...(item.serviceId ? { serviceId: String(item.serviceId) } : {}),
+          ...(item.medicineId ? { medicineId: String(item.medicineId) } : {}),
           description: item.description,
           quantity: item.quantity,
           ratePaise: item.ratePaise,
@@ -911,6 +920,7 @@ export async function updateDraftInvoice(
 
       invoice.items = computed.items.map((item) => ({
         ...(item.serviceId ? { serviceId: new mongoose.Types.ObjectId(item.serviceId) } : {}),
+        ...(item.medicineId ? { medicineId: new mongoose.Types.ObjectId(item.medicineId) } : {}),
         description: item.description,
         quantity: item.quantity,
         ratePaise: item.ratePaise,
@@ -987,7 +997,7 @@ function buildVerificationUrl(token: string, originOverride?: string): string {
   return `${baseOrigin}/verify/${token}`;
 }
 
-async function generateQrAssets(
+export async function generateQrAssets(
   token: string | undefined,
   originOverride?: string,
 ): Promise<{ verificationUrl?: string; qrDataUri?: string; qrBuffer?: Buffer }> {
@@ -1089,7 +1099,7 @@ async function buildReceiptInput(payment: PaymentDocument): Promise<ReceiptPdfIn
   };
 }
 
-async function generateAndAttachReceiptPdf(payment: PaymentDocument): Promise<void> {
+export async function generateAndAttachReceiptPdf(payment: PaymentDocument): Promise<void> {
   try {
     const input = await buildReceiptInput(payment);
     const { buffer } = await generatePaymentReceiptPdf(input);
@@ -1932,7 +1942,9 @@ export async function getOverdueInstallments(referenceDate: Date = new Date()): 
       kind: 'credit_note',
       creditNoteForInvoiceId: { $in: invoiceIds },
     }).select('creditNoteForInvoiceId'),
-    Patient.find({ _id: { $in: patientIds } }).select('name uhid mobile'),
+    Patient.find({ _id: { $in: patientIds } })
+      .setOptions({ includeDeleted: true })
+      .select('name uhid mobile'),
   ]);
 
   const creditedSet = new Set(creditNotes.map((cn) => String(cn.creditNoteForInvoiceId)));
@@ -1976,7 +1988,7 @@ export async function getOverdueInstallments(referenceDate: Date = new Date()): 
   return { dateIST: todayIST, items };
 }
 
-async function buildFrozenSnapshot(
+export async function buildFrozenSnapshot(
   invoice: InvoiceDocument,
   session: ClientSession,
 ): Promise<InvoiceFrozenSnapshot> {
@@ -2212,6 +2224,7 @@ export async function issueCreditNote(
           patientId: original.patientId,
           visitId: original.visitId,
           planId: original.planId,
+          dispenseId: original.dispenseId,
           doctorId: original.doctorId,
           items: original.items,
           subtotalPaise: original.subtotalPaise,
@@ -2238,6 +2251,9 @@ export async function issueCreditNote(
       const replacementItems = replacementComputed
         ? replacementComputed.items.map((item) => ({
             ...(item.serviceId ? { serviceId: new mongoose.Types.ObjectId(item.serviceId) } : {}),
+            ...(item.medicineId
+              ? { medicineId: new mongoose.Types.ObjectId(item.medicineId) }
+              : {}),
             description: item.description,
             quantity: item.quantity,
             ratePaise: item.ratePaise,
@@ -2260,6 +2276,7 @@ export async function issueCreditNote(
             patientId: original.patientId,
             visitId: original.visitId,
             planId: original.planId,
+            dispenseId: original.dispenseId,
             doctorId: repDoctorId,
             items: replacementItems,
             subtotalPaise: replacementComputed
@@ -2344,46 +2361,68 @@ export async function softDeleteInvoice(
   actor: AuthPrincipal,
   auditMeta: { ip: string; userAgent?: string },
 ): Promise<void> {
-  const invoice = await Invoice.findById(invoiceId);
-  if (!invoice) {
-    throw new NotFoundError('Invoice not found');
-  }
-  if (invoice.status === 'finalized') {
-    throw new ConflictError(
-      'Finalized invoices cannot be deleted; issue a credit note instead',
-      undefined,
-      'INVOICE_LOCKED',
-    );
-  }
+  const lockKey = `invoice_pay_lock:${invoiceId}`;
+  await ensureCounterDoc(lockKey);
 
-  const [paymentCount, planCount] = await Promise.all([
-    Payment.countDocuments({ invoiceId: invoice._id }),
-    InstallmentPlan.countDocuments({ invoiceId: invoice._id }),
-  ]);
-  if (paymentCount > 0) {
-    throw new ConflictError(
-      'Cannot soft-delete an invoice that has recorded payments',
-      undefined,
-      'INVOICE_HAS_PAYMENTS',
-    );
-  }
-  if (planCount > 0) {
-    throw new ConflictError(
-      'Cannot soft-delete an invoice with an active installment plan',
-      undefined,
-      'INVOICE_HAS_INSTALLMENT_PLAN',
-    );
-  }
+  const invoiceRefText = await withTransaction(async (session) => {
+    await nextSequence(lockKey, session);
 
-  await markSoftDeleted(invoice, actor.id);
+    const invoice = await Invoice.findById(invoiceId, null, { session });
+    if (!invoice) {
+      throw new NotFoundError('Invoice not found');
+    }
+    if (invoice.status === 'finalized') {
+      throw new ConflictError(
+        'Finalized invoices cannot be deleted; issue a credit note instead',
+        undefined,
+        'INVOICE_LOCKED',
+      );
+    }
+    if (invoice.dispenseId) {
+      const linkedDispense = await MedicineDispense.findOne(
+        { _id: invoice.dispenseId, status: 'dispensed' },
+        { _id: 1, dispenseNo: 1 },
+        { session },
+      );
+      if (linkedDispense) {
+        throw new ConflictError(
+          `Cancel medicine dispense ${linkedDispense.dispenseNo} before deleting this invoice`,
+          { dispenseId: linkedDispense.id },
+          'DISPENSE_LINKED',
+        );
+      }
+    }
+
+    const [paymentCount, planCount] = await Promise.all([
+      Payment.countDocuments({ invoiceId: invoice._id }, { session }),
+      InstallmentPlan.countDocuments({ invoiceId: invoice._id }, { session }),
+    ]);
+    if (paymentCount > 0) {
+      throw new ConflictError(
+        'Cannot soft-delete an invoice that has recorded payments',
+        undefined,
+        'INVOICE_HAS_PAYMENTS',
+      );
+    }
+    if (planCount > 0) {
+      throw new ConflictError(
+        'Cannot soft-delete an invoice with an active installment plan',
+        undefined,
+        'INVOICE_HAS_INSTALLMENT_PLAN',
+      );
+    }
+
+    await markSoftDeleted(invoice, actor.id, session);
+    return buildInvoiceRef(invoice);
+  });
 
   await recordAudit({
     actorId: actor.id,
     actorRoles: actor.roles,
     action: 'invoice.soft_delete',
     entity: 'Invoice',
-    entityId: invoice.id,
-    diff: { invoiceRef: buildInvoiceRef(invoice) },
+    entityId: invoiceId,
+    diff: { invoiceRef: invoiceRefText },
     ip: auditMeta.ip,
     userAgent: auditMeta.userAgent,
   });

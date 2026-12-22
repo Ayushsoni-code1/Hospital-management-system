@@ -28,11 +28,13 @@ import { PatientProfilePanel } from '../patients/PatientProfilePanel';
 import { PatientRegistrationForm } from '../patients/PatientRegistrationForm';
 import { ReceptionBillsPanel } from '../billing/ReceptionBillsPanel';
 import { ReceptionPaymentsPanel } from '../billing/ReceptionPaymentsPanel';
+import { ReceptionDispensePanel } from '../pharmacy/ReceptionDispensePanel';
 import { NextAppointmentsPanel } from '../appointments/NextAppointmentsPanel';
 import { ReceptionQueueBoard } from '../visits/ReceptionQueueBoard';
 import type { AppointmentListResponse } from '../../types/appointment';
 
-type ReceptionTab = 'register' | 'profile' | 'files' | 'appointments' | 'payments' | 'bill';
+type ReceptionTab =
+  'register' | 'profile' | 'files' | 'appointments' | 'payments' | 'dispense' | 'bill';
 
 function isTypingElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -46,6 +48,7 @@ const VALID_TABS = new Set<ReceptionTab>([
   'files',
   'appointments',
   'payments',
+  'dispense',
   'bill',
 ]);
 
@@ -99,6 +102,13 @@ export function ReceptionPage() {
         setSearchParams((prev) => {
           const next = new URLSearchParams(prev);
           next.set('tab', 'payments');
+          return next;
+        });
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'dispense');
           return next;
         });
       } else if (e.key.toLowerCase() === 'b') {
@@ -165,7 +175,7 @@ export function ReceptionPage() {
           <h1 className="text-xl font-semibold text-slate-900">{t('reception.title')}</h1>
           <p className="text-xs text-slate-600">{t('reception.subtitle')}</p>
         </div>
-        <p className="text-xs text-slate-500">{t('reception.privacyNotice')}</p>
+        <p className="text-xs text-slate-600">{t('reception.privacyNotice')}</p>
       </div>
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
@@ -181,7 +191,7 @@ export function ReceptionPage() {
             </CardHeader>
             <CardContent className="space-y-3 pt-3">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-600" />
                 <Input
                   ref={searchInputRef}
                   type="search"
@@ -207,7 +217,7 @@ export function ReceptionPage() {
                   {searchQuery.error.message}
                 </Alert>
               ) : (searchQuery.data?.items.length ?? 0) === 0 ? (
-                <p className="py-4 text-center text-sm text-slate-500">
+                <p className="py-4 text-center text-sm text-slate-600">
                   {t('app.noSearchMatches')}
                 </p>
               ) : (
@@ -242,7 +252,7 @@ export function ReceptionPage() {
                               <>
                                 <span>·</span>
                                 <span>
-                                  {item.displayAgeYears}y {item.gender[0]?.toUpperCase()}
+                                  {item.displayAgeYears}y {item.gender?.[0]?.toUpperCase() ?? ''}
                                 </span>
                               </>
                             )}
@@ -282,6 +292,35 @@ export function ReceptionPage() {
           <div
             role="tablist"
             aria-label="Patient workspace tabs"
+            onKeyDown={(e) => {
+              const allTabs: ReceptionTab[] = [
+                'register',
+                'profile',
+                'files',
+                'appointments',
+                'payments',
+                'dispense',
+                'bill',
+              ];
+              const enabledTabs = allTabs.filter(
+                (tabId) => selectedPatientId || (tabId !== 'profile' && tabId !== 'files'),
+              );
+              const idx = enabledTabs.indexOf(activeTab);
+              if (idx < 0) return;
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setActiveTab(enabledTabs[(idx + 1) % enabledTabs.length]!);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setActiveTab(enabledTabs[(idx - 1 + enabledTabs.length) % enabledTabs.length]!);
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                setActiveTab(enabledTabs[0]!);
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                setActiveTab(enabledTabs[enabledTabs.length - 1]!);
+              }
+            }}
             className="no-print flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1"
           >
             {(
@@ -299,6 +338,7 @@ export function ReceptionPage() {
                   badgeCount: dueAppointmentCount,
                 },
                 { id: 'payments', label: t('reception.tabs.payments') },
+                { id: 'dispense', label: t('reception.tabs.dispense') },
                 { id: 'bill', label: t('reception.tabs.bill') },
               ] as const
             ).map((tab) => (
@@ -313,7 +353,7 @@ export function ReceptionPage() {
                   'inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                   activeTab === tab.id
                     ? 'bg-teal-700 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-400',
+                    : 'text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-600',
                 )}
               >
                 <span>{tab.label}</span>
@@ -391,6 +431,26 @@ export function ReceptionPage() {
               onOpenBillTab={(invoiceId) => {
                 if (selectedPatientId) {
                   selectPatient(selectedPatientId, 'bill', invoiceId);
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'dispense' && (
+            <ReceptionDispensePanel
+              key={selectedPatientId ?? 'none'}
+              selectedPatient={detailQuery.data?.patient ?? null}
+              selectedPatientSummary={detailQuery.data?.summary ?? null}
+              onSelectPatient={(id) => selectPatient(id, 'dispense')}
+              onOpenPayments={() => {
+                if (selectedPatientId) {
+                  selectPatient(selectedPatientId, 'payments');
+                }
+              }}
+              onOpenBill={(invoiceId, patientId) => {
+                const targetId = patientId ?? selectedPatientId;
+                if (targetId) {
+                  selectPatient(targetId, 'bill', invoiceId);
                 }
               }}
             />

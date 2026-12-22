@@ -28,6 +28,7 @@ const idParamsSchema = z.object({
 const invoiceItemSchema = z
   .object({
     serviceId: objectIdString('service ID').optional(),
+    medicineId: objectIdString('medicine ID').optional(),
     description: z.string().trim().max(240).optional(),
     quantity: z.number().int().min(1).max(1000).default(1),
     ratePaise: z.number().int('Rate must be an integer in paise').min(0).optional(),

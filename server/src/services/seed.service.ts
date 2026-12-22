@@ -26,6 +26,7 @@ import {
 import { hashPassword } from './auth.service.js';
 import { computeInstallmentItemStatus } from './billing.service.js';
 import { generateNextUhid } from './patient.service.js';
+import { ensureDefaultMedicines } from './pharmacy.service.js';
 import { ensureDefaultServices } from './serviceCatalog.service.js';
 import { saveUploadedBuffer } from './storage.service.js';
 
@@ -39,6 +40,7 @@ export interface SeededUserCredentials {
 export interface SeedResult {
   clinicSettingsCreated: boolean;
   users: SeededUserCredentials[];
+  medicines: number;
 }
 
 export interface DemoSeedResult extends SeedResult {
@@ -73,6 +75,23 @@ export async function ensureDefaultClinicSettings() {
     created = true;
   }
   return { settings, created };
+}
+
+export async function ensureClinicFoundations(): Promise<{
+  settingsCreated: boolean;
+  servicesCreated: number;
+  medicinesCreated: number;
+}> {
+  const [{ created: settingsCreated }, servicesCreated, medicinesCreated] = await Promise.all([
+    ensureDefaultClinicSettings(),
+    ensureDefaultServices(),
+    ensureDefaultMedicines(),
+  ]);
+  return {
+    settingsCreated,
+    servicesCreated,
+    medicinesCreated,
+  };
 }
 
 export async function seedFoundations(options?: {
@@ -169,11 +188,12 @@ export async function seedFoundations(options?: {
     }
   }
 
-  await ensureDefaultServices();
+  const [, medicines] = await Promise.all([ensureDefaultServices(), ensureDefaultMedicines()]);
 
   return {
     clinicSettingsCreated,
     users: results,
+    medicines,
   };
 }
 

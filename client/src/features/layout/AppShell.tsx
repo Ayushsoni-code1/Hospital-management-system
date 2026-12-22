@@ -6,12 +6,15 @@ import {
   Images,
   IndianRupee,
   LogOut,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pill,
   Search,
   ShieldCheck,
   Stethoscope,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +44,12 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: 'nav.reception',
     roles: ['receptionist', 'admin'],
     icon: ClipboardList,
+  },
+  {
+    to: '/reception?tab=dispense',
+    labelKey: 'nav.medicineCounter',
+    roles: ['receptionist', 'admin'],
+    icon: Pill,
   },
   {
     to: '/doctor',
@@ -92,6 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { user, publicSettings, logout, hasAnyRole } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const debouncedGlobalQuery = useDebouncedValue(globalQuery.trim(), 250);
@@ -156,6 +166,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const visibleNavItems = NAV_ITEMS.filter((item) => hasAnyRole(item.roles));
 
+  const isNavItemActive = (itemTo: string): boolean => {
+    const activeTabParam = new URLSearchParams(location.search).get('tab');
+    if (itemTo === '/reception?tab=dispense') {
+      return location.pathname === '/reception' && activeTabParam === 'dispense';
+    }
+    if (itemTo === '/reception') {
+      return location.pathname === '/reception' && activeTabParam !== 'dispense';
+    }
+    return location.pathname === itemTo || location.pathname.startsWith(`${itemTo}/`);
+  };
+
   const handleSignOut = async () => {
     await logout();
     toast.success(t('app.signedOut'));
@@ -170,16 +191,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-w-0">
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
+            aria-hidden="true"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
         <aside
           aria-label="Primary navigation"
           className={cn(
-            'no-print flex flex-col border-r border-slate-200 bg-white transition-all duration-150',
-            collapsed ? 'w-16' : 'w-60',
+            'no-print flex-col border-r border-slate-200 bg-white transition-[width,transform] duration-150 ease-out',
+            mobileNavOpen
+              ? 'fixed inset-y-0 left-0 z-50 flex w-64 shadow-xl md:static md:z-auto md:shadow-none'
+              : 'hidden md:flex',
+            !mobileNavOpen && (collapsed ? 'md:w-16' : 'md:w-60'),
           )}
         >
           <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3">
-            {!collapsed && (
+            {(!collapsed || mobileNavOpen) && (
               <div className="flex min-w-0 items-center gap-2.5">
                 {logoUrl ? (
                   <img
@@ -203,7 +235,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               size="sm"
               aria-label={collapsed ? t('app.expandNav') : t('app.collapseNav')}
               onClick={() => setCollapsed((prev) => !prev)}
-              className="px-2"
+              className="hidden px-2 md:inline-flex"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-4 w-4" />
@@ -211,26 +243,40 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <PanelLeftClose className="h-4 w-4" />
               )}
             </Button>
+            {mobileNavOpen && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t('app.mobileNavClose')}
+                onClick={() => setMobileNavOpen(false)}
+                className="px-2 md:hidden"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
           </div>
 
           <nav className="flex-1 space-y-1 p-2">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
+              const label = t(item.labelKey);
+              const active = isNavItemActive(item.to);
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-teal-50 text-teal-800'
-                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
-                    )
-                  }
+                  aria-label={label}
+                  title={collapsed && !mobileNavOpen ? label : undefined}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={cn(
+                    'flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                    active
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                  )}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
+                  {(!collapsed || mobileNavOpen) && <span className="truncate">{label}</span>}
                 </NavLink>
               );
             })}
@@ -238,9 +284,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="no-print flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6">
-            <div ref={searchContainerRef} className="relative hidden max-w-md flex-1 sm:block">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <header className="no-print flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:gap-4 sm:px-4 lg:px-6">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t('app.mobileNavOpen')}
+              onClick={() => setMobileNavOpen(true)}
+              className="shrink-0 px-2 md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+
+            <div ref={searchContainerRef} className="relative min-w-0 max-w-md flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-600" />
               <Input
                 ref={globalSearchRef}
                 type="search"
@@ -262,9 +319,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               {searchOpen && debouncedGlobalQuery.length > 0 && (
                 <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-80 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg">
                   {globalSearchQuery.isLoading ? (
-                    <p className="px-3 py-2 text-xs text-slate-500">{t('app.loading')}</p>
+                    <p className="px-3 py-2 text-xs text-slate-600">{t('app.loading')}</p>
                   ) : (globalSearchQuery.data?.items.length ?? 0) === 0 ? (
-                    <p className="px-3 py-2 text-xs text-slate-500">{t('app.noSearchMatches')}</p>
+                    <p className="px-3 py-2 text-xs text-slate-600">{t('app.noSearchMatches')}</p>
                   ) : (
                     <ul>
                       {globalSearchQuery.data!.items.map((item) => (
@@ -276,7 +333,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           >
                             <div className="min-w-0">
                               <p className="truncate font-medium text-slate-900">{item.name}</p>
-                              <p className="text-xs text-slate-500">
+                              <p className="text-xs text-slate-600">
                                 {item.uhid} · {item.mobile}
                               </p>
                             </div>
@@ -292,9 +349,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </div>
 
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
               {user && (
-                <div className="flex items-center gap-2">
+                <div className="hidden items-center gap-2 sm:flex">
                   <div className="text-right">
                     <p className="text-sm font-medium text-slate-900">{user.name}</p>
                     <div className="flex justify-end gap-1">
@@ -309,12 +366,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               <Button variant="outline" size="sm" onClick={handleSignOut}>
                 <LogOut className="h-4 w-4" />
-                <span>{t('app.signOut')}</span>
+                <span className="hidden sm:inline">{t('app.signOut')}</span>
+                <span className="sr-only sm:hidden">{t('app.signOut')}</span>
               </Button>
             </div>
           </header>
 
-          <main className="flex-1 p-4 lg:p-6">{children}</main>
+          <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-6">{children}</main>
         </div>
       </div>
     </div>

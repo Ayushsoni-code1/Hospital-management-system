@@ -20,6 +20,7 @@ import { installmentsRouter } from './routes/installments.routes.js';
 import { invoicesRouter } from './routes/invoices.routes.js';
 import { patientsRouter } from './routes/patients.routes.js';
 import { paymentsRouter } from './routes/payments.routes.js';
+import { pharmacyRouter } from './routes/pharmacy.routes.js';
 import { reportsRouter } from './routes/reports.routes.js';
 import { servicesRouter } from './routes/services.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
@@ -50,6 +51,9 @@ function resolveClientDistDir(): string | null {
 export function createApp() {
   const app = express();
 
+  if (env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)) {
+    app.set('trust proxy', 1);
+  }
   app.disable('x-powered-by');
   app.set('query parser', 'extended');
   app.use(
@@ -111,6 +115,7 @@ export function createApp() {
   app.use('/api/attachments', attachmentsRouter);
   app.use('/api/treatment-plans', treatmentPlansRouter);
   app.use('/api/services', servicesRouter);
+  app.use('/api/pharmacy', pharmacyRouter);
   app.use('/api/invoices', invoicesRouter);
   app.use('/api/payments', paymentsRouter);
   app.use('/api/installments', installmentsRouter);
