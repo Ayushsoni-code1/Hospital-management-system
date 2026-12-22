@@ -22,7 +22,7 @@ A full-stack, role-enforced web application for a single Indian outpatient clini
 
 Prerequisites: Docker & Docker Compose v2.
 
-1. **Start MongoDB 8 (replica set `rs0`), MinIO (S3 storage), and the Clinic App:**
+1. **Start MongoDB 8 (replica set `rs0`), RustFS (S3-compatible object storage), and the Clinic App:**
 
    ```bash
    docker compose up -d --build
@@ -43,7 +43,7 @@ Prerequisites: Docker & Docker Compose v2.
 
 3. **Open the application:**
    - App UI & API: [http://localhost:4000](http://localhost:4000)
-   - MinIO Console (optional object browser): [http://localhost:9001](http://localhost:9001) (`minioadmin` / `minioadmin123`)
+   - S3 Object Console (RustFS, optional object browser): [http://localhost:9001](http://localhost:9001) (`minioadmin` / `minioadmin123`)
 
 > To re-print or reset demo passwords in Docker: `docker compose exec -e RESET_DEMO_PASSWORDS=true app npm run seed`
 

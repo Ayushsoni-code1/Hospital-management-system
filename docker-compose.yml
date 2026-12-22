@@ -3,7 +3,7 @@ services:
     image: mongo:8
     command: ['mongod', '--replSet', 'rs0', '--bind_ip_all']
     ports:
-      - '27017:27017'
+      - '${MONGO_HOST_PORT:-27017}:27017'
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -29,37 +29,42 @@ services:
       ]
 
   minio:
-    image: minio/minio:latest
-    command: ['server', '/data', '--console-address', ':9001']
+    image: rustfs/rustfs:latest
+    command:
+      ['server', '--console-enable', '--address', ':9000', '--console-address', ':9001', '/data']
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin123}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-minioadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin123}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_REGION: ${S3_REGION:-ap-south-1}
+      RUSTFS_OBS_LOG_DIRECTORY: ''
     ports:
       - '9000:9000'
       - '9001:9001'
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:9000/health/ready']
       interval: 5s
       timeout: 5s
       retries: 15
 
   minio-init:
-    image: minio/mc:latest
+    image: rustfs/rustfs:latest
     depends_on:
       minio:
         condition: service_healthy
     restart: 'no'
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin123}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-minioadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin123}
       S3_BUCKET: ${S3_BUCKET:-clinic-files}
+      S3_REGION: ${S3_REGION:-ap-south-1}
     entrypoint:
       [
         '/bin/sh',
         '-c',
-        'mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" && mc mb --ignore-existing "local/$${S3_BUCKET}"',
+        'export HOME=/tmp RC_CONFIG_DIR=/tmp/rc; /usr/bin/rc alias set local http://minio:9000 "$${RUSTFS_ACCESS_KEY}" "$${RUSTFS_SECRET_KEY}" --region "$${S3_REGION}" && /usr/bin/rc bucket create --ignore-existing --region "$${S3_REGION}" "local/$${S3_BUCKET}"',
       ]
 
   app:
@@ -75,7 +80,7 @@ services:
       NODE_ENV: production
       PORT: 4000
       TZ: Asia/Kolkata
-      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:4000}
+      CLIENT_ORIGIN: ${DOCKER_CLIENT_ORIGIN:-http://localhost:4000,http://localhost:5174}
       SERVE_CLIENT: 'true'
       USE_MEMORY_DB: 'false'
       MONGODB_URI: mongodb://mongo:27017/clinic?replicaSet=rs0
